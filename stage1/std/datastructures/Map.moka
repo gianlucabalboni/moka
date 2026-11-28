@@ -1,0 +1,66 @@
+import std/datastructures/Collection;
+import std/datastructures/MapEntry;
+import std/datastructures/Set;
+
+/**
+ * An object that maps keys to values. A map cannot contain duplicate keys;
+ * each key can map to at most one value.
+ *
+ * Note: Because Moka supports primitive value types (e.g. Map<String, int>) where
+ * default(V) = 0 is indistinguishable from a stored 0, get(K) throws
+ * NoSuchElementException when the key is absent, while getOrDefault(K, V)
+ * returns the provided fallback.
+ */
+public interface Map<K, V> {
+    /** Returns the number of key-value mappings in this map. */
+    int size();
+
+    /** Returns true if this map contains no key-value mappings. */
+    boolean isEmpty();
+
+    /** Returns true if this map contains a mapping for the specified key. */
+    boolean containsKey(K key);
+
+    /** Returns true if this map maps one or more keys to the specified value. */
+    boolean containsValue(V value);
+
+    /**
+     * Returns the value to which the specified key is mapped.
+     * Throws NoSuchElementException if this map contains no mapping for the key.
+     */
+    V get(K key);
+
+    /**
+     * Returns the value to which the specified key is mapped, or defaultValue
+     * if this map contains no mapping for the key.
+     */
+    V getOrDefault(K key, V defaultValue);
+
+    /**
+     * Associates the specified value with the specified key in this map.
+     * Returns the previous value associated with key, or default(V) if there was none.
+     */
+    V put(K key, V value);
+
+    /**
+     * Removes the mapping for a key from this map if it is present.
+     * Returns the previous value associated with key.
+     * Throws NoSuchElementException if the key is not present.
+     */
+    V remove(K key);
+
+    /** Removes all of the mappings from this map. */
+    void clear();
+
+    /** Returns a Set view of the keys contained in this map. */
+    Set<K> keySet();
+
+    /** Returns a Collection view of the values contained in this map. */
+    Collection<V> values();
+
+    /** Returns a Set view of the mappings contained in this map. */
+    Set<MapEntry<K, V>> entrySet();
+
+    /** Returns a string representation of this map (e.g. "{a=1, b=2}"). */
+    String toString();
+}
