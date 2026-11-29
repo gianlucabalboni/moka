@@ -2,8 +2,8 @@
  * Main.moka — CLI driver (`mokac`) for the Stage 1 Moka compiler.
  *
  * Responsibilities:
- * - Parses CLI options (-o, -r/--run, --emit-c, --keep-c, --no-stdlib, --std-dir,
- *   --runtime, --runtime-dir, --cc).
+ * - Parses CLI options (-o, -r/--run, -O0/-O1/-O2/-O3, --emit-c, --keep-c,
+ *   --no-stdlib, --std-dir, --runtime, --runtime-dir, --cc).
  * - Auto-detects `std/` and `runtime/` relative to CWD or executable directory.
  * - Auto-queues core stdlib files (unless --no-stdlib or String.moka is explicit,
  *   as in stage1 bootstrap builds) and recursively resolves `import` directives.
@@ -11,7 +11,7 @@
  */
 public class Main {
     private static void printUsage() {
-        Console.eprintln("Usage: mokac <file1.moka> [file2.moka ...] [-o <output>] [-r|--run] [--emit-c] [--keep-c] [--no-stdlib] [--cc <compiler>] [--std-dir <dir>] [--runtime <header>] [--runtime-dir <dir>]");
+        Console.eprintln("Usage: mokac <file1.moka> [file2.moka ...] [-o <output>] [-r|--run] [-O0|-O1|-O2|-O3] [--emit-c] [--keep-c] [--no-stdlib] [--cc <compiler>] [--std-dir <dir>] [--runtime <header>] [--runtime-dir <dir>]");
     }
 
     private static boolean endsWith(String s, String suffix) {
@@ -139,6 +139,7 @@ public class Main {
         boolean explicitOut = false;
         boolean hasStringMoka = false;
         boolean isWin = Io.isWindows();
+        String optFlag = "";
 
         int i = 1;
         while (i < argc) {
@@ -156,6 +157,8 @@ public class Main {
                 explicitOut = true;
             } else if (arg.equals("-r") || arg.equals("--run")) {
                 runAfter = true;
+            } else if (arg.equals("-O0") || arg.equals("-O1") || arg.equals("-O2") || arg.equals("-O3")) {
+                optFlag = arg;
             } else if (arg.equals("--emit-c")) {
                 emitC = true;
             } else if (arg.equals("--keep-c")) {
@@ -254,12 +257,6 @@ public class Main {
             queue[queueCount] = stdDir.concat("Io.moka");
             queueCount = queueCount + 1;
             queue[queueCount] = stdDir.concat("Exception.moka");
-            queueCount = queueCount + 1;
-            queue[queueCount] = stdDir.concat("Runnable.moka");
-            queueCount = queueCount + 1;
-            queue[queueCount] = stdDir.concat("Thread.moka");
-            queueCount = queueCount + 1;
-            queue[queueCount] = stdDir.concat("Mutex.moka");
             queueCount = queueCount + 1;
         }
 
@@ -377,8 +374,17 @@ public class Main {
                 cCompiler = "cc";
             }
         }
+        if (optFlag.equals("")) {
+            if (runAfter) {
+                optFlag = "-O0";
+            } else {
+                optFlag = "-O2";
+            }
+        }
         String cmd = cCompiler
-            .concat(" -std=c11 -O2 -Wall -Wextra -Werror -pthread -I")
+            .concat(" -std=c11 ")
+            .concat(optFlag)
+            .concat(" -Wall -Wextra -Werror -pthread -I")
             .concat(runtimeDir)
             .concat(" ")
             .concat(cPath)

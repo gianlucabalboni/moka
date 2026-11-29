@@ -15,9 +15,9 @@ Welcome to the official documentation for the **Moka** programming language (Sta
    - Concurrency (`Thread`, `Runnable`, `Mutex`, `synchronized`)
 
 2. **[Standard Library Reference](stdlib.md)**
-   - Core auto-loaded classes: `String`, `Console`, `Io`, `ByteBuffer`, `Exception`, `Runnable`, `Thread`, `Mutex`
-   - On-demand modules: `std/Math` (`static class Math`)
-   - Generic data structures (`std/datastructures/*`): `List<T>`, `ArrayList<T>`, `Stack<T>`, `Queue<T>`, `Map<K, V>`, `StringMap<V>`
+   - Core auto-loaded classes: `String`, `Console`, `Io`, `ByteBuffer`, `Exception`
+   - On-demand modules: `std/Math` (`static class Math`), `std/Thread`, `std/Runnable`, `std/Mutex`, `std/Comparable`, `std/Comparator`, `std/Exceptions`
+   - Generic data structures (`std/datastructures/*`): `Iterator`, `Iterable`, `Collection`, `List`, `Queue`, `Deque`, `Set`, `Map`, `ArrayList`, `ArrayDeque`, `LinkedList`, `Stack`, `PriorityQueue`, `HashMap`, `HashSet`, `TreeMap`, `TreeSet`, `Collections`
 
 3. **[CLI, Installation & Runtime](cli-and-runtime.md)**
    - Building Stage 0 and Stage 1

@@ -44,14 +44,14 @@ These classes are automatically included in every compilation (unless `--no-stdl
 - `Exception(String message)`
 - `String getMessage()`
 
-### Concurrency (`std/Runnable.moka`, `std/Thread.moka`, `std/Mutex.moka`)
-- `interface Runnable`: `void run()`
-- `class Thread implements Runnable`: `Thread()`, `Thread(Runnable target)`, `void start()`, `void join()`, `static void sleep(int ms)`
-- `class Mutex`: `Mutex()`, `void lock()`, `void unlock()`
-
 ---
 
 ## On-Demand Modules (`import`)
+
+### Concurrency (`import std/Runnable;`, `import std/Thread;`, `import std/Mutex;`)
+- `interface Runnable`: `void run()`
+- `class Thread implements Runnable`: `Thread()`, `Thread(Runnable target)`, `void start()`, `void join()`, `static void sleep(int ms)`
+- `class Mutex`: `Mutex()`, `void lock()`, `void unlock()`
 
 ### `Math` (`import std/Math;` or `import Math;`)
 `public static class Math`:

@@ -15,9 +15,9 @@ Benvenuto nella documentazione ufficiale del linguaggio di programmazione **Moka
    - Concorrenza (`Thread`, `Runnable`, `Mutex`, `synchronized`)
 
 2. **[Libreria Standard](stdlib.md)**
-   - Classi core caricate automaticamente: `String`, `Console`, `Io`, `ByteBuffer`, `Exception`, `Runnable`, `Thread`, `Mutex`
-   - Moduli su richiesta: `std/Math` (`static class Math`)
-   - Strutture dati generiche (`std/datastructures/*`): `List<T>`, `ArrayList<T>`, `Stack<T>`, `Queue<T>`, `Map<K, V>`, `StringMap<V>`
+   - Classi core caricate automaticamente: `String`, `Console`, `Io`, `ByteBuffer`, `Exception`
+   - Moduli su richiesta: `std/Math` (`static class Math`), `std/Thread`, `std/Runnable`, `std/Mutex`, `std/Comparable`, `std/Comparator`, `std/Exceptions`
+   - Strutture dati generiche (`std/datastructures/*`): `Iterator`, `Iterable`, `Collection`, `List`, `Queue`, `Deque`, `Set`, `Map`, `ArrayList`, `ArrayDeque`, `LinkedList`, `Stack`, `PriorityQueue`, `HashMap`, `HashSet`, `TreeMap`, `TreeSet`, `Collections`
 
 3. **[CLI, Installazione e Runtime](cli-and-runtime.md)**
    - Compilazione di Stage 0 e Stage 1
