@@ -2,18 +2,151 @@ class Main {
     public static int main() {
         String name = Console.readLine();
         int num = Console.readInt();
+        long big = Console.readLong();
+        float f = Console.readFloat();
+        double d = Console.readDouble();
+        char ch = Console.readChar();
+        byte b = Console.readByte();
+        boolean bt = Console.readBoolean();
+        boolean bf = Console.readBoolean();
 
         if (!name.equals("Moka")) {
-            Console.eprintln("readLine failed: ".concat(name));
+            Console.eprintln("readLine failed: " + name);
             return 1;
         }
         if (num != -42) {
-            Console.eprintln("readInt failed: ".concat(String.fromInt(num)));
+            Console.eprintln("readInt failed: " + num);
+            return 1;
+        }
+        if (big != 9223372036854775807L) {
+            Console.eprintln("readLong failed: " + big);
+            return 1;
+        }
+        if (f < 3.49f || f > 3.51f) {
+            Console.eprintln("readFloat failed: " + f);
+            return 1;
+        }
+        if (d < -12.26 || d > -12.24) {
+            Console.eprintln("readDouble failed: " + d);
+            return 1;
+        }
+        if (ch != 'Z') {
+            Console.eprintln("readChar failed: " + ch);
+            return 1;
+        }
+        if (b != (byte) 200) {
+            Console.eprintln("readByte failed: " + b);
+            return 1;
+        }
+        if (!bt || bf) {
+            Console.eprintln("readBoolean failed");
             return 1;
         }
 
-        Console.println("Hello ".concat(name).concat("! num=").concat(String.fromInt(num)));
-        Console.println("All Stage 1 console input tests passed!");
+        // Invalid inputs must throw Exception
+        boolean threw = false;
+        try {
+            Console.readInt();
+        } catch (Exception e) {
+            threw = true;
+        }
+        if (!threw) {
+            Console.eprintln("readInt did not throw on invalid input");
+            return 1;
+        }
+
+        threw = false;
+        try {
+            Console.readLong();
+        } catch (Exception e) {
+            threw = true;
+        }
+        if (!threw) {
+            Console.eprintln("readLong did not throw on invalid input");
+            return 1;
+        }
+
+        threw = false;
+        try {
+            Console.readFloat();
+        } catch (Exception e) {
+            threw = true;
+        }
+        if (!threw) {
+            Console.eprintln("readFloat did not throw on invalid input");
+            return 1;
+        }
+
+        threw = false;
+        try {
+            Console.readDouble();
+        } catch (Exception e) {
+            threw = true;
+        }
+        if (!threw) {
+            Console.eprintln("readDouble did not throw on invalid input");
+            return 1;
+        }
+
+        threw = false;
+        try {
+            Console.readChar();
+        } catch (Exception e) {
+            threw = true;
+        }
+        if (!threw) {
+            Console.eprintln("readChar did not throw on empty line");
+            return 1;
+        }
+
+        threw = false;
+        try {
+            Console.readByte();
+        } catch (Exception e) {
+            threw = true;
+        }
+        if (!threw) {
+            Console.eprintln("readByte did not throw on overflow");
+            return 1;
+        }
+
+        threw = false;
+        try {
+            Console.readBoolean();
+        } catch (Exception e) {
+            threw = true;
+        }
+        if (!threw) {
+            Console.eprintln("readBoolean did not throw on invalid input");
+            return 1;
+        }
+
+        // Test print/println overloading for all types
+        Console.print("vals: ");
+        Console.print(num);
+        Console.print(" ");
+        Console.print(big);
+        Console.print(" ");
+        Console.print(f);
+        Console.print(" ");
+        Console.print(d);
+        Console.print(" ");
+        Console.print(ch);
+        Console.print(" ");
+        Console.print(b);
+        Console.print(" ");
+        Console.print(bt);
+        Console.println();
+
+        Console.println(num);
+        Console.println(big);
+        Console.println(f);
+        Console.println(d);
+        Console.println(ch);
+        Console.println(b);
+        Console.println(bf);
+
+        Console.println("All Stage 1 console input/output tests passed!");
         return 0;
     }
 }

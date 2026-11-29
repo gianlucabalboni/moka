@@ -11,6 +11,38 @@ public class Console {
         }
     }
 
+    public static void print(int x) {
+        Console.print(String.fromInt(x));
+    }
+
+    public static void print(long x) {
+        Console.print(String.fromLong(x));
+    }
+
+    public static void print(float x) {
+        Console.print(String.fromFloat(x));
+    }
+
+    public static void print(double x) {
+        Console.print(String.fromDouble(x));
+    }
+
+    public static void print(char c) {
+        Console.print(String.fromChar(c));
+    }
+
+    public static void print(byte b) {
+        Console.print(String.fromByte(b));
+    }
+
+    public static void print(boolean b) {
+        Console.print(String.fromBoolean(b));
+    }
+
+    public static void println() {
+        Console.rt_println_bytes("".bytes());
+    }
+
     public static void println(String s) {
         if (s == null) {
             Console.rt_println_bytes("null".bytes());
@@ -19,10 +51,70 @@ public class Console {
         }
     }
 
+    public static void println(int x) {
+        Console.println(String.fromInt(x));
+    }
+
+    public static void println(long x) {
+        Console.println(String.fromLong(x));
+    }
+
+    public static void println(float x) {
+        Console.println(String.fromFloat(x));
+    }
+
+    public static void println(double x) {
+        Console.println(String.fromDouble(x));
+    }
+
+    public static void println(char c) {
+        Console.println(String.fromChar(c));
+    }
+
+    public static void println(byte b) {
+        Console.println(String.fromByte(b));
+    }
+
+    public static void println(boolean b) {
+        Console.println(String.fromBoolean(b));
+    }
+
     public static void eprint(String s) {
         if (s != null) {
             Console.rt_eprint_bytes(s.bytes());
         }
+    }
+
+    public static void eprint(int x) {
+        Console.eprint(String.fromInt(x));
+    }
+
+    public static void eprint(long x) {
+        Console.eprint(String.fromLong(x));
+    }
+
+    public static void eprint(float x) {
+        Console.eprint(String.fromFloat(x));
+    }
+
+    public static void eprint(double x) {
+        Console.eprint(String.fromDouble(x));
+    }
+
+    public static void eprint(char c) {
+        Console.eprint(String.fromChar(c));
+    }
+
+    public static void eprint(byte b) {
+        Console.eprint(String.fromByte(b));
+    }
+
+    public static void eprint(boolean b) {
+        Console.eprint(String.fromBoolean(b));
+    }
+
+    public static void eprintln() {
+        Console.rt_eprint_bytes("\n".bytes());
     }
 
     public static void eprintln(String s) {
@@ -34,6 +126,34 @@ public class Console {
         }
     }
 
+    public static void eprintln(int x) {
+        Console.eprintln(String.fromInt(x));
+    }
+
+    public static void eprintln(long x) {
+        Console.eprintln(String.fromLong(x));
+    }
+
+    public static void eprintln(float x) {
+        Console.eprintln(String.fromFloat(x));
+    }
+
+    public static void eprintln(double x) {
+        Console.eprintln(String.fromDouble(x));
+    }
+
+    public static void eprintln(char c) {
+        Console.eprintln(String.fromChar(c));
+    }
+
+    public static void eprintln(byte b) {
+        Console.eprintln(String.fromByte(b));
+    }
+
+    public static void eprintln(boolean b) {
+        Console.eprintln(String.fromBoolean(b));
+    }
+
     public static void printInt(int x) {
         Console.rt_print_int(x);
     }
@@ -43,33 +163,45 @@ public class Console {
     }
 
     public static int readInt() {
+        return Console.readLine().trim().toInt();
+    }
+
+    public static long readLong() {
+        return Console.readLine().trim().toLong();
+    }
+
+    public static float readFloat() {
+        return Console.readLine().trim().toFloat();
+    }
+
+    public static double readDouble() {
+        return Console.readLine().trim().toDouble();
+    }
+
+    public static byte readByte() {
+        int val = Console.readLine().trim().toInt();
+        if (val < 0 || val > 255) {
+            throw new Exception("byte overflow: " + val);
+        }
+        return (byte) val;
+    }
+
+    public static char readChar() {
         String line = Console.readLine();
-        int len = line.length();
-        int i = 0;
-        while (i < len && (line.byteAt(i) == ' ' || line.byteAt(i) == '\t')) {
-            i = i + 1;
+        if (line.length() == 0) {
+            throw new Exception("invalid char input: empty line");
         }
-        boolean neg = false;
-        if (i < len) {
-            if (line.byteAt(i) == '-') {
-                neg = true;
-                i = i + 1;
-            } else if (line.byteAt(i) == '+') {
-                i = i + 1;
-            }
+        return line.charAt(0);
+    }
+
+    public static boolean readBoolean() {
+        String s = Console.readLine().trim();
+        if (s.compareToIgnoreCase("true") == 0) {
+            return true;
         }
-        int val = 0;
-        while (i < len) {
-            byte c = line.byteAt(i);
-            if (c < '0' || c > '9') {
-                break;
-            }
-            val = val * 10 + (c - '0');
-            i = i + 1;
+        if (s.compareToIgnoreCase("false") == 0) {
+            return false;
         }
-        if (neg) {
-            return -val;
-        }
-        return val;
+        throw new Exception("invalid boolean format: " + s);
     }
 }

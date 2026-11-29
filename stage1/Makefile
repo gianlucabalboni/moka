@@ -54,7 +54,7 @@ test-interfaces: build/mokac $(STD_FILES) tests/test_interfaces.moka
 
 test-console-input: build/mokac $(STD_FILES) tests/test_console_input.moka
 	./build/mokac tests/test_console_input.moka -o build/test_console_input
-	printf "Moka\n-42\n" | ./build/test_console_input
+	printf "Moka\n -42 \n9223372036854775807\n3.5\n-12.25\nZ\n200\ntrue\nFALSE\nabc\nxyz\nnotfloat\n\n\n300\nmaybe\n" | ./build/test_console_input
 
 test-import: build/mokac $(STD_FILES) tests/test_import.moka tests/import_helper.moka
 	./build/mokac tests/test_import.moka -o build/test_import

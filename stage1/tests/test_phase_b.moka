@@ -26,6 +26,11 @@ class Main {
             Console.eprintln("charAt/fromChar failed");
             return 1;
         }
+        char[] chars = "Moka".toCharArray();
+        if (chars.length != 4 || chars[0] != 'M' || chars[1] != 'o' || chars[2] != 'k' || chars[3] != 'a') {
+            Console.eprintln("toCharArray failed");
+            return 1;
+        }
         s += ", null=" + null;
         if (!s.equals("int=42, bool=true, char=A, null=null")) {
             Console.eprintln("String += null failed: " + s);

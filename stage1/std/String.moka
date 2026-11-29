@@ -179,6 +179,22 @@ public class String implements Comparable<String> {
         return new String(out);
     }
 
+    public String trim() {
+        int len = this.data.length;
+        int start = 0;
+        while (start < len && (this.data[start] == ' ' || this.data[start] == '\t' || this.data[start] == '\r' || this.data[start] == '\n')) {
+            start = start + 1;
+        }
+        int end = len;
+        while (end > start && (this.data[end - 1] == ' ' || this.data[end - 1] == '\t' || this.data[end - 1] == '\r' || this.data[end - 1] == '\n')) {
+            end = end - 1;
+        }
+        if (start == 0 && end == len) {
+            return this;
+        }
+        return this.substring(start, end);
+    }
+
     public static String fromInt(int n) {
         if (n == 0) {
             return "0";
@@ -237,6 +253,17 @@ public class String implements Comparable<String> {
 
     public char charAt(int i) {
         return (char) this.data[i];
+    }
+
+    public char[] toCharArray() {
+        int len = this.data.length;
+        char[] out = new char[len];
+        int i = 0;
+        while (i < len) {
+            out[i] = (char) this.data[i];
+            i = i + 1;
+        }
+        return out;
     }
 
     public static String fromLong(long n) {
