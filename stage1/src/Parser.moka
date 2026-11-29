@@ -1349,10 +1349,215 @@ public class Parser {
         }
     }
 
+    private boolean isDeclModifier(int k) {
+        return k == TokenKind.KW_PUBLIC() || k == TokenKind.KW_PRIVATE() ||
+               k == TokenKind.KW_ABSTRACT() || k == TokenKind.KW_FINAL() ||
+               k == TokenKind.KW_STATIC() || k == TokenKind.KW_NATIVE() ||
+               k == TokenKind.KW_SYNCHRONIZED();
+    }
+
+    private boolean looksLikeClassDecl(int idx) {
+        while (idx < this.tokCount) {
+            int k = this.tokAt(idx).kind;
+            if (k == TokenKind.KW_PUBLIC() || k == TokenKind.KW_PRIVATE() ||
+                k == TokenKind.KW_ABSTRACT() || k == TokenKind.KW_FINAL() ||
+                k == TokenKind.KW_STATIC()) {
+                idx = idx + 1;
+            } else {
+                break;
+            }
+        }
+        int k = this.tokAt(idx).kind;
+        return k == TokenKind.KW_CLASS() || k == TokenKind.KW_INTERFACE();
+    }
+
+    private int skipTypeTokensAt(int idx, boolean allowVoid) {
+        int k = this.tokAt(idx).kind;
+        if (k == TokenKind.KW_VOID()) {
+            if (!allowVoid) return -1;
+            return idx + 1;
+        }
+        if (k == TokenKind.KW_INT() || k == TokenKind.KW_LONG() ||
+            k == TokenKind.KW_FLOAT() || k == TokenKind.KW_DOUBLE() ||
+            k == TokenKind.KW_BYTE() || k == TokenKind.KW_CHAR() ||
+            k == TokenKind.KW_BOOLEAN()) {
+            idx = idx + 1;
+        } else if (k == TokenKind.IDENT()) {
+            idx = idx + 1;
+            if (this.tokAt(idx).kind == TokenKind.LT()) {
+                idx = this.skipAngleTypeArgs(idx);
+                if (idx < 0) return -1;
+            }
+        } else {
+            return -1;
+        }
+        while (this.tokAt(idx).kind == TokenKind.LBRACKET() &&
+               this.tokAt(idx + 1).kind == TokenKind.RBRACKET()) {
+            idx = idx + 2;
+        }
+        return idx;
+    }
+
+    private boolean looksLikeTopLevelFunc(int idx) {
+        while (idx < this.tokCount && this.isDeclModifier(this.tokAt(idx).kind)) {
+            idx = idx + 1;
+        }
+        if (this.tokAt(idx).kind == TokenKind.LT()) {
+            idx = this.skipAngleTypeArgs(idx);
+            if (idx < 0) return false;
+        }
+        idx = this.skipTypeTokensAt(idx, true);
+        if (idx < 0) return false;
+        if (this.tokAt(idx).kind != TokenKind.IDENT()) return false;
+        idx = idx + 1;
+        if (this.tokAt(idx).kind == TokenKind.LT()) {
+            idx = this.skipAngleTypeArgs(idx);
+            if (idx < 0) return false;
+        }
+        return this.tokAt(idx).kind == TokenKind.LPAREN();
+    }
+
+    private MethodDecl parseTopLevelFunc() {
+        boolean isNative = false;
+        boolean isFinal = false;
+        boolean isSynchronized = false;
+        while (!this.hadError && this.isDeclModifier(this.t0.kind)) {
+            if (this.t0.kind == TokenKind.KW_ABSTRACT()) {
+                this.errorAt(this.t0, "top-level function cannot be 'abstract'");
+                break;
+            }
+            if (this.t0.kind == TokenKind.KW_NATIVE())       isNative = true;
+            if (this.t0.kind == TokenKind.KW_FINAL())        isFinal = true;
+            if (this.t0.kind == TokenKind.KW_SYNCHRONIZED()) isSynchronized = true;
+            this.advanceTok();
+        }
+        String[] javaTypeParams = null;
+        int javaTypeParamCount = 0;
+        if (!this.hadError && this.t0.kind == TokenKind.LT()) {
+            this.advanceTok();
+            javaTypeParams = new String[4];
+            Token tp = this.expect(TokenKind.IDENT(), "expected function type parameter name");
+            javaTypeParams[javaTypeParamCount] = tp.lexeme;
+            javaTypeParamCount = javaTypeParamCount + 1;
+            while (!this.hadError && this.match(TokenKind.COMMA())) {
+                tp = this.expect(TokenKind.IDENT(), "expected function type parameter name");
+                if (javaTypeParamCount >= javaTypeParams.length) {
+                    String[] ntp = new String[javaTypeParams.length * 2];
+                    int ti = 0;
+                    while (ti < javaTypeParamCount) {
+                        ntp[ti] = javaTypeParams[ti];
+                        ti = ti + 1;
+                    }
+                    javaTypeParams = ntp;
+                }
+                javaTypeParams[javaTypeParamCount] = tp.lexeme;
+                javaTypeParamCount = javaTypeParamCount + 1;
+            }
+            if (!this.hadError) {
+                this.expectGt("expected '>' after function type parameters");
+            }
+        }
+        Type retTy = this.parseType(true);
+        Token fnName = this.expect(TokenKind.IDENT(), "expected function name");
+        if (!this.hadError && javaTypeParamCount == 0 && this.t0.kind == TokenKind.LT()) {
+            this.advanceTok();
+            javaTypeParams = new String[4];
+            Token tp = this.expect(TokenKind.IDENT(), "expected function type parameter name");
+            javaTypeParams[javaTypeParamCount] = tp.lexeme;
+            javaTypeParamCount = javaTypeParamCount + 1;
+            while (!this.hadError && this.match(TokenKind.COMMA())) {
+                tp = this.expect(TokenKind.IDENT(), "expected function type parameter name");
+                if (javaTypeParamCount >= javaTypeParams.length) {
+                    String[] ntp = new String[javaTypeParams.length * 2];
+                    int ti = 0;
+                    while (ti < javaTypeParamCount) {
+                        ntp[ti] = javaTypeParams[ti];
+                        ti = ti + 1;
+                    }
+                    javaTypeParams = ntp;
+                }
+                javaTypeParams[javaTypeParamCount] = tp.lexeme;
+                javaTypeParamCount = javaTypeParamCount + 1;
+            }
+            if (!this.hadError) {
+                this.expectGt("expected '>' after function type parameters");
+            }
+        }
+        MethodDecl m = new MethodDecl(fnName.lexeme, retTy, false,
+                                      true, isNative, fnName.line, fnName.col);
+        m.isFinal = isFinal;
+        m.isSynchronized = isSynchronized;
+        int tpi = 0;
+        while (tpi < javaTypeParamCount) {
+            m.addTypeParam(javaTypeParams[tpi]);
+            tpi = tpi + 1;
+        }
+        if (javaTypeParamCount > 0) {
+            m.isGenericTemplate = true;
+        }
+        m.params = this.parseParamList();
+        if (isNative) {
+            this.expect(TokenKind.SEMI(), "expected ';' after native function declaration");
+            m.body = null;
+        } else {
+            m.body = this.parseBlock();
+        }
+        return m;
+    }
+
     public boolean parseClasses(ClassList out) {
         this.parseImports();
+        MethodList topFuncs = new MethodList();
+        StmtList topStmts = new StmtList();
         while (!this.hadError && this.t0.kind != TokenKind.EOF()) {
-            out.add(this.parseClass());
+            if (this.looksLikeClassDecl(this.tokPos)) {
+                out.add(this.parseClass());
+            } else if (this.looksLikeTopLevelFunc(this.tokPos)) {
+                topFuncs.add(this.parseTopLevelFunc());
+            } else {
+                topStmts.add(this.parseStmt());
+            }
+        }
+        if (!this.hadError && (topFuncs.size() > 0 || topStmts.size() > 0)) {
+            int ci = 0;
+            while (ci < out.size()) {
+                if (out.get(ci).name.equals("Main")) {
+                    this.errorAt(this.t0, "cannot mix top-level code with an explicit 'class Main'");
+                    return false;
+                }
+                ci = ci + 1;
+            }
+            ClassDecl mainCls = new ClassDecl("Main", 1, 1);
+            int fi = 0;
+            boolean hasMainFunc = false;
+            while (fi < topFuncs.size()) {
+                MethodDecl fn = topFuncs.get(fi);
+                fn.owner = mainCls;
+                if (fn.name.equals("main")) {
+                    hasMainFunc = true;
+                }
+                mainCls.methods.add(fn);
+                fi = fi + 1;
+            }
+            if (topStmts.size() > 0) {
+                if (hasMainFunc) {
+                    this.errorAt(this.t0, "cannot mix top-level statements with a top-level 'main' function");
+                    return false;
+                }
+                Stmt retStmt = new Stmt(StmtKind.RETURN(), 1, 1);
+                Expr zero = new Expr(ExprKind.INT_LIT(), 1, 1);
+                zero.intVal = 0;
+                retStmt.expr = zero;
+                topStmts.add(retStmt);
+                MethodDecl mainM = new MethodDecl("main", new Type(TypeKind.INT()),
+                                                  false, true, false, 1, 1);
+                mainM.owner = mainCls;
+                Stmt body = new Stmt(StmtKind.BLOCK(), 1, 1);
+                body.stmts = topStmts;
+                mainM.body = body;
+                mainCls.methods.add(mainM);
+            }
+            out.add(mainCls);
         }
         return !this.hadError;
     }

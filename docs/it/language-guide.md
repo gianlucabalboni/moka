@@ -4,7 +4,8 @@
 
 ## 1. Punto di Ingresso (`Main`)
 
-Ogni programma Moka definisce una classe `Main` con `public static int main()` (oppure `void main()`):
+### Modalità Classica (`class Main`)
+Un programma Moka classico definisce una classe `Main` con `public static int main()` (oppure `void main()`):
 
 ```moka
 class Main {
@@ -14,6 +15,22 @@ class Main {
     }
 }
 ```
+
+### Istruzioni e Funzioni Top-Level (Modalità Script)
+Per script rapidi puoi omettere `class Main` e scrivere direttamente **funzioni top-level** e **istruzioni top-level** (anche insieme ad altre `class` o `interface`):
+
+```moka
+import std/Math;
+
+int sommaERaddoppia(int a, int b) {
+    return (a + b) * 2;
+}
+
+Console.println(sommaERaddoppia(10, 11));
+Console.println(Math.sqrt(16.0));
+```
+
+Il compilatore genera automaticamente una classe implicita `Main` con le funzioni top-level come metodi `static` e le istruzioni top-level dentro `Main.main()` (con `return 0;` implicito alla fine).
 
 Gli argomenti da riga di comando sono accessibili tramite `Io.args()` (restituisce `String[]`), `Io.argc()` e `Io.argv(int index)`.
 
@@ -49,7 +66,7 @@ Gli argomenti da riga di comando sono accessibili tramite `Io.args()` (restituis
 - **Incremento / Composti**: `++`, `--`, `+=`, `-=`, `*=`, `/=`, `%=`
 - **Bitwise / Shift**: `&`, `|`, `^`, `~`, `<<`, `>>`
 - **Confronto e Logici**: `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`
-- **Controllo di flusso**: `if / else`, `while`, `for (init; cond; step)`, `switch (expr) { case X: ... default: ... }`, `break`, `continue`, `return`
+- **Controllo di flusso**: `if / else`, `while`, `for (init; cond; step)`, `for (Tipo var : collezione)` (`for-each` su `T[]` o `Iterable<T>`), `switch (expr) { case X: ... default: ... }`, `break`, `continue`, `return`
 
 ---
 

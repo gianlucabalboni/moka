@@ -1,0 +1,63 @@
+import std/datastructures/ArrayList;
+
+// Top-level class alongside top-level functions and statements
+class Pair {
+    public int a;
+    public int b;
+
+    public Pair(int a, int b) {
+        this.a = a;
+        this.b = b;
+    }
+
+    public int sum() {
+        return this.a + this.b;
+    }
+}
+
+// Top-level functions (can forward-reference each other)
+int addAndDouble(int x, int y) {
+    return doubleVal(x + y);
+}
+
+int doubleVal(int n) {
+    return n * 2;
+}
+
+<T> T identity(T x) {
+    return x;
+}
+
+// Top-level statements (executed sequentially as Main.main)
+int r = addAndDouble(10, 11);
+if (r != 42) {
+    Console.eprintln("top-level function failed");
+    return 1;
+}
+
+String s = identity("Moka");
+if (!s.equals("Moka")) {
+    Console.eprintln("top-level generic function failed");
+    return 1;
+}
+
+Pair p = new Pair(20, 22);
+if (p.sum() != 42) {
+    Console.eprintln("top-level class alongside statements failed");
+    return 1;
+}
+
+ArrayList<int> list = new ArrayList<>();
+list.add(10);
+list.add(20);
+list.add(12);
+int total = 0;
+for (int v : list) {
+    total += v;
+}
+if (total != 42) {
+    Console.eprintln("top-level foreach failed");
+    return 1;
+}
+
+Console.println("All Stage 1 top-level tests passed!");

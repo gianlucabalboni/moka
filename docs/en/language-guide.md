@@ -4,7 +4,8 @@
 
 ## 1. Program Entry Point
 
-Every Moka program defines a `Main` class with a `public static int main()` (or `void main()`) entry point:
+### Classic Mode (`class Main`)
+Every classic Moka program defines a `Main` class with a `public static int main()` (or `void main()`) entry point:
 
 ```moka
 class Main {
@@ -14,6 +15,22 @@ class Main {
     }
 }
 ```
+
+### Top-Level Statements & Functions (Script Mode)
+For concise scripts, you can omit `class Main` and write **top-level functions** and **top-level statements** directly (alongside any `class` or `interface` declarations):
+
+```moka
+import std/Math;
+
+int addAndDouble(int a, int b) {
+    return (a + b) * 2;
+}
+
+Console.println(addAndDouble(10, 11));
+Console.println(Math.sqrt(16.0));
+```
+
+The compiler automatically wraps top-level functions as `static` methods on an implicit `Main` class and turns top-level statements into `Main.main()` with an implicit `return 0;`.
 
 Command-line arguments are accessed via `Io.args()` (returns `String[]`), `Io.argc()`, and `Io.argv(int index)`.
 
@@ -49,7 +66,7 @@ Command-line arguments are accessed via `Io.args()` (returns `String[]`), `Io.ar
 - **Increment / Compound**: `++`, `--`, `+=`, `-=`, `*=`, `/=`, `%=`
 - **Bitwise / Shifts**: `&`, `|`, `^`, `~`, `<<`, `>>`
 - **Comparison & Logical**: `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`
-- **Control flow**: `if / else`, `while`, `for (init; cond; step)`, `switch (expr) { case X: ... default: ... }`, `break`, `continue`, `return`
+- **Control flow**: `if / else`, `while`, `for (init; cond; step)`, `for (Type var : collection)` (`for-each` over `T[]` or `Iterable<T>`), `switch (expr) { case X: ... default: ... }`, `break`, `continue`, `return`
 
 ---
 

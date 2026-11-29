@@ -9,19 +9,22 @@ Queste classi sono incluse automaticamente in ogni compilazione (salvo l'uso di 
 ### `String` (`std/String.moka`)
 - `int length()`
 - `char charAt(int i)` / `byte byteAt(int i)`
-- `byte[] bytes()`
+- `byte[] bytes()`, `char[] toCharArray()`
 - `boolean equals(String other)`
+- `int compareTo(String other)`, `int compareToIgnoreCase(String other)` (`implements Comparable<String>`)
+- `int hashCode()` (FNV-1a con cache)
 - `String concat(String other)` — restituisce una nuova `String` (immutabile)
 - `String append(String other)` — modifica `this` sul posto e restituisce `this`
-- `String substring(int start, int end)`
+- `String substring(int start, int end)`, `String trim()`
 - `int toInt()`, `long toLong()`, `double toDouble()`, `float toFloat()` — lanciano `Exception` se il formato non è valido
 - `static String fromInt(int n)`, `fromLong(long n)`, `fromDouble(double d)`, `fromFloat(float f)`, `fromBoolean(boolean b)`, `fromByte(byte b)`, `fromChar(char c)`
 
 ### `Console` (`std/Console.moka`)
-- `static void print(String s)`, `static void println(String s)`
-- `static void eprint(String s)`, `static void eprintln(String s)`
+- `static void print(...)` / `static void println(...)` — con overloading per `String`, `int`, `long`, `float`, `double`, `char`, `byte`, `boolean` (oltre a `println()` senza argomenti)
+- `static void eprint(...)` / `static void eprintln(...)` — con overloading per `String`, `int`, `long`, `float`, `double`, `char`, `byte`, `boolean` (oltre a `eprintln()`)
 - `static void printInt(int n)`
-- `static String readLine()`, `static int readInt()`
+- `static String readLine()`
+- `static int readInt()`, `long readLong()`, `float readFloat()`, `double readDouble()`, `byte readByte()`, `char readChar()`, `boolean readBoolean()` — leggono una riga e lanciano `Exception` su formato non valido, overflow o riga vuota
 
 ### `Io` (`std/Io.moka`)
 - `static String[] args()`, `static int argc()`, `static String argv(int index)`
@@ -59,9 +62,12 @@ Queste classi sono incluse automaticamente in ogni compilazione (salvo l'uso di 
 - `log(double)`, `exp(double)`, `floor(double)`, `ceil(double)`, `round(double)`
 
 ### Strutture Dati (`import std/datastructures/<Nome>;`)
-- **`List<T>`** (interfaccia): `size()`, `isEmpty()`, `add(T)`, `get(int)`, `set(int, T)`, `removeAt(int)`, `clear()`
-- **`ArrayList<T> implements List<T>`**: array dinamico basato su `T[]`, lancia `Exception` su indice fuori limite e azzera gli slot liberati con `default(T)`.
-- **`Stack<T>`**: `push(T)`, `pop()`, `peek()`, `size()`, `isEmpty()`.
-- **`Queue<T>`**: coda a buffer circolare con `enqueue(T)`, `dequeue()`, `peek()`, `size()`, `isEmpty()`.
-- **`Map<K, V>`**: mappa chiave-valore (confronto `==` sulle chiavi) con `put(K, V)`, `get(K)`, `containsKey(K)`, `remove(K)`, `size()`, `isEmpty()`.
-- **`StringMap<V>`**: mappa chiave-valore per chiavi `String` (confronto tramite `String.equals`).
+Ispirate a `java.util`, con generici monomorfizzati senza boxing per i primitivi:
+- **Interfacce**: `Iterator<T>`, `Iterable<T>`, `Collection<T>`, `List<T>`, `Queue<T>`, `Deque<T>`, `Set<T>`, `Map<K, V>`, `MapEntry<K, V>`, `Hasher<K>` (`IntHasher`, `StringHasher`, ecc.)
+- **Liste, Code e Deque**: `ArrayList<T>`, `LinkedList<T>`, `ArrayDeque<T>`, `Stack<T>`, `PriorityQueue<T>` (min-heap binario con `Comparator<T>`)
+- **Mappe e Set**: `HashMap<K, V>` (open addressing, linear probing), `HashSet<T>`, `TreeMap<K, V>` (albero AVL), `TreeSet<T>`
+- **Utilità**: `Collections` (`sort`, `reverse`, `min`, `max`, `binarySearch`, ecc.)
+
+### Confronto ed Eccezioni (`std/Comparable`, `std/Comparator`, `std/Exceptions`)
+- `Comparable<T>`, `Comparator<T>` (`NaturalOrder<T>`, `ReverseOrder<T>`, `IntComparator`, `LongComparator`, `DoubleComparator`, `StringComparator`)
+- Gerarchia eccezioni: `IndexOutOfBoundsException`, `NoSuchElementException`, `IllegalArgumentException`, `IllegalStateException`, `ConcurrentModificationException`, `NullPointerException`
