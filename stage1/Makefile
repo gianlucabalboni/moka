@@ -164,7 +164,39 @@ windows: build/mokac
 	rm -rf build/windows/std build/windows/runtime
 	cp -r std build/windows/std
 	cp -r runtime build/windows/runtime
+	cp scripts/install.ps1 build/windows/install.ps1
 	@echo "Built Windows distribution in stage1/build/windows/ (mokac.exe + std/ + runtime/)"
+
+release-linux: build/mokac
+	@rm -rf build/release/moka-linux-x86_64 build/release/moka-linux-x86_64.tar.gz
+	@mkdir -p build/release/moka-linux-x86_64
+	cp build/mokac build/release/moka-linux-x86_64/mokac
+	chmod +x build/release/moka-linux-x86_64/mokac
+	cp -r std build/release/moka-linux-x86_64/std
+	cp -r runtime build/release/moka-linux-x86_64/runtime
+	cp scripts/install.sh build/release/moka-linux-x86_64/install.sh
+	cp scripts/uninstall.sh build/release/moka-linux-x86_64/uninstall.sh
+	chmod +x build/release/moka-linux-x86_64/install.sh build/release/moka-linux-x86_64/uninstall.sh
+	cp ../LICENSE build/release/moka-linux-x86_64/LICENSE
+	cp ../README.md build/release/moka-linux-x86_64/README.md
+	tar -C build/release -czf build/release/moka-linux-x86_64.tar.gz moka-linux-x86_64
+	@echo "Packaged Linux release: stage1/build/release/moka-linux-x86_64.tar.gz"
+
+release-windows: windows
+	@rm -rf build/release/moka-windows-x86_64 build/release/moka-windows-x86_64.zip
+	@mkdir -p build/release/moka-windows-x86_64
+	cp -r build/windows/. build/release/moka-windows-x86_64/
+	cp ../LICENSE build/release/moka-windows-x86_64/LICENSE
+	cp ../README.md build/release/moka-windows-x86_64/README.md
+	cd build/release && zip -rq moka-windows-x86_64.zip moka-windows-x86_64
+	@echo "Packaged Windows release: stage1/build/release/moka-windows-x86_64.zip"
+
+release: release-linux
+	@if command -v $(MINGW_CC) >/dev/null 2>&1 && command -v zip >/dev/null 2>&1; then \
+		$(MAKE) release-windows; \
+	else \
+		echo "Note: skipping Windows release ($(MINGW_CC) or zip not found)"; \
+	fi
 
 clean:
 	rm -rf build

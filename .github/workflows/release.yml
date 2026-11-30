@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc mingw-w64 zip
+
+      - name: Build and test Stage 0
+        run: make -C stage0 all
+
+      - name: Build, test, and verify Stage 1 bootstrap
+        run: make -C stage1 all
+
+      - name: Package Linux and Windows releases
+        run: make -C stage1 release
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            stage1/build/release/moka-linux-x86_64.tar.gz
+            stage1/build/release/moka-windows-x86_64.zip
