@@ -4,6 +4,11 @@
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #endif
+#ifdef _WIN32
+#ifndef __USE_MINGW_ANSI_STDIO
+#define __USE_MINGW_ANSI_STDIO 1
+#endif
+#endif
 
 #include <errno.h>
 #include <math.h>
@@ -408,7 +413,7 @@ static inline void *rt_alloc_instance(size_t size, const RtTypeInfo *type_info)
     Obj *obj = (Obj *)calloc(1, size);
     if (!obj)
     {
-        fprintf(stderr, "moka runtime error: out of memory allocating %zu bytes\n", size);
+        fprintf(stderr, "moka runtime error: out of memory allocating %lu bytes\n", (unsigned long)size);
         exit(1);
     }
     obj->type = OBJ_INSTANCE;
@@ -427,7 +432,7 @@ static inline void *rt_alloc_obj(size_t size, ObjType type)
     Obj *obj = (Obj *)calloc(1, size);
     if (!obj)
     {
-        fprintf(stderr, "moka runtime error: out of memory allocating %zu bytes\n", size);
+        fprintf(stderr, "moka runtime error: out of memory allocating %lu bytes\n", (unsigned long)size);
         exit(1);
     }
     obj->type = type;
