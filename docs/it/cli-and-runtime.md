@@ -38,7 +38,7 @@ make -C stage1 release
 
 ### Installazione da una GitHub Release
 
-- **Linux**: estrai `moka-linux-x86_64.tar.gz` ed esegui `./install.sh` (installa in `~/.local/bin/mokac` e `~/.local/share/moka/`; supporta `PREFIX=... ./install.sh` e `./uninstall.sh`).
+- **Linux / macOS**: estrai `moka-linux-x86_64.tar.gz` o `moka-macos-arm64.tar.gz` ed esegui `./install.sh` (installa in `~/.local/bin/mokac` e `~/.local/share/moka/`; supporta `PREFIX=... ./install.sh` e `./uninstall.sh`).
 - **Windows**: estrai `moka-windows-x86_64.zip` ed esegui `.\install.ps1` in PowerShell (installa in `%LOCALAPPDATA%\Programs\Moka` e lo aggiunge al `PATH` utente).
 
 ---
