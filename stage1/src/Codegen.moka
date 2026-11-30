@@ -856,9 +856,22 @@ public class Codegen {
         }
         this.blockStartSlot[this.blockDepth] = this.gcNextSlot;
         this.blockDepth = this.blockDepth + 1;
+        if (b.stmts.size() > 0) {
+            this.emitIndent();
+            this.out.appendString("size_t _gc_tmp_mark = rt_temp_top;\n");
+            this.emitIndent();
+            this.out.appendString("(void)_gc_tmp_mark;\n");
+        }
         int i = 0;
         while (i < b.stmts.size()) {
-            this.emitStmt(b.stmts.get(i));
+            Stmt bst = b.stmts.get(i);
+            this.emitStmt(bst);
+            int bk = bst.kind;
+            if (bk != StmtKind.RETURN() && bk != StmtKind.THROW() &&
+                bk != StmtKind.BREAK() && bk != StmtKind.CONTINUE()) {
+                this.emitIndent();
+                this.out.appendString("rt_temp_top = _gc_tmp_mark;\n");
+            }
             i = i + 1;
         }
         this.blockDepth = this.blockDepth - 1;

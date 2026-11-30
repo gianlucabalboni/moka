@@ -88,6 +88,8 @@ typedef struct RtThreadNode
 {
     RtShadowFrame *volatile *shadow_stack_ptr;
     RtExceptionFrame *volatile *exc_top_ptr;
+    Obj **volatile *temp_roots_ptr;
+    volatile size_t *temp_top_ptr;
     volatile int32_t in_native_wait;
     struct RtThreadNode *next;
 } RtThreadNode;
@@ -96,6 +98,9 @@ typedef struct RtThreadNode
 static Obj *rt_all_objects = NULL;
 static _Thread_local RtShadowFrame *rt_shadow_stack = NULL;
 static _Thread_local RtExceptionFrame *rt_exc_top = NULL;
+static _Thread_local Obj **rt_temp_roots = NULL;
+static _Thread_local size_t rt_temp_top = 0;
+static _Thread_local size_t rt_temp_cap = 0;
 static _Thread_local RtThreadNode *rt_current_thread_node = NULL;
 static RtThreadNode *rt_thread_list = NULL;
 static pthread_mutex_t rt_gc_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -118,6 +123,8 @@ static inline void rt_thread_register(RtThreadNode *node)
 {
     node->shadow_stack_ptr = (RtShadowFrame *volatile *)&rt_shadow_stack;
     node->exc_top_ptr = (RtExceptionFrame *volatile *)&rt_exc_top;
+    node->temp_roots_ptr = (Obj **volatile *)&rt_temp_roots;
+    node->temp_top_ptr = (volatile size_t *)&rt_temp_top;
     node->in_native_wait = 0;
     pthread_mutex_lock(&rt_gc_mutex);
     node->next = rt_thread_list;
@@ -141,6 +148,13 @@ static inline void rt_thread_unregister(RtThreadNode *node)
         cur = &(*cur)->next;
     }
     pthread_mutex_unlock(&rt_gc_mutex);
+    if (rt_temp_roots != NULL)
+    {
+        free(rt_temp_roots);
+        rt_temp_roots = NULL;
+        rt_temp_top = 0;
+        rt_temp_cap = 0;
+    }
     rt_current_thread_node = NULL;
     pthread_cond_broadcast(&rt_stw_cond);
     pthread_mutex_unlock(&rt_stw_mutex);
@@ -266,6 +280,15 @@ static inline void rt_gc_mark_roots(void)
             if (ef->exception != NULL)
             {
                 rt_gc_mark_obj((Obj *)ef->exception);
+            }
+        }
+        if (tn->temp_roots_ptr != NULL && tn->temp_top_ptr != NULL)
+        {
+            Obj **troots = *tn->temp_roots_ptr;
+            size_t ttop = *tn->temp_top_ptr;
+            for (size_t ti = 0; ti < ttop; ti++)
+            {
+                rt_gc_mark_obj(troots[ti]);
             }
         }
     }
@@ -408,6 +431,23 @@ static inline void rt_shutdown(void)
     rt_static_root_cap = 0;
 }
 
+static inline void rt_gc_push_temp(Obj *obj)
+{
+    if (rt_temp_top >= rt_temp_cap)
+    {
+        size_t new_cap = rt_temp_cap == 0 ? 256 : rt_temp_cap * 2;
+        Obj **nr = (Obj **)realloc(rt_temp_roots, new_cap * sizeof(Obj *));
+        if (!nr)
+        {
+            fprintf(stderr, "moka runtime error: out of memory\n");
+            exit(1);
+        }
+        rt_temp_roots = nr;
+        rt_temp_cap = new_cap;
+    }
+    rt_temp_roots[rt_temp_top++] = obj;
+}
+
 static inline void *rt_alloc_instance(size_t size, const RtTypeInfo *type_info)
 {
     Obj *obj = (Obj *)calloc(1, size);
@@ -419,6 +459,7 @@ static inline void *rt_alloc_instance(size_t size, const RtTypeInfo *type_info)
     obj->type = OBJ_INSTANCE;
     obj->marked = false;
     obj->type_info = type_info;
+    rt_gc_push_temp(obj);
     pthread_mutex_lock(&rt_gc_mutex);
     obj->next = rt_all_objects;
     rt_all_objects = obj;
@@ -438,6 +479,7 @@ static inline void *rt_alloc_obj(size_t size, ObjType type)
     obj->type = type;
     obj->marked = false;
     obj->type_info = NULL;
+    rt_gc_push_temp(obj);
     pthread_mutex_lock(&rt_gc_mutex);
     obj->next = rt_all_objects;
     rt_all_objects = obj;
