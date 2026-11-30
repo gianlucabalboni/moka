@@ -54,7 +54,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-macos
-          path: stage1/build/release/moka-macos-*.tar.gz
+          path: stage1/build/release/moka-macos-*.zip
 
   publish-release:
     needs: [build-linux-windows, build-macos]

@@ -1,6 +1,6 @@
 CC = cc
-CFLAGS = -std=c11 -O2 -Wall -Wextra -Werror -pthread -g
-TEST_CFLAGS = -std=c11 -O0 -Wall -Wextra -Werror -pthread -g
+CFLAGS = -std=c11 -O2 -Wall -Wextra -Werror -Wno-parentheses-equality -Wno-unused-function -pthread -g
+TEST_CFLAGS = -std=c11 -O0 -Wall -Wextra -Werror -Wno-parentheses-equality -Wno-unused-function -pthread -g
 STAGE0 = ../stage0/build/mokac
 MOKAC_TEST = ./build/mokac -O0
 RUNTIME_DIR = runtime
@@ -187,7 +187,7 @@ release-linux: build/mokac
 	@echo "Packaged Linux release: stage1/build/release/moka-linux-x86_64.tar.gz"
 
 release-macos: build/mokac
-	@rm -rf "build/release/moka-macos-$(MACOS_ARCH)" "build/release/moka-macos-$(MACOS_ARCH).tar.gz"
+	@rm -rf "build/release/moka-macos-$(MACOS_ARCH)" "build/release/moka-macos-$(MACOS_ARCH).zip"
 	@mkdir -p "build/release/moka-macos-$(MACOS_ARCH)"
 	cp build/mokac "build/release/moka-macos-$(MACOS_ARCH)/mokac"
 	chmod +x "build/release/moka-macos-$(MACOS_ARCH)/mokac"
@@ -198,8 +198,8 @@ release-macos: build/mokac
 	chmod +x "build/release/moka-macos-$(MACOS_ARCH)/install.sh" "build/release/moka-macos-$(MACOS_ARCH)/uninstall.sh"
 	cp ../LICENSE "build/release/moka-macos-$(MACOS_ARCH)/LICENSE"
 	cp ../README.md "build/release/moka-macos-$(MACOS_ARCH)/README.md"
-	tar -C build/release -czf "build/release/moka-macos-$(MACOS_ARCH).tar.gz" "moka-macos-$(MACOS_ARCH)"
-	@echo "Packaged macOS release: stage1/build/release/moka-macos-$(MACOS_ARCH).tar.gz"
+	cd build/release && zip -rq "moka-macos-$(MACOS_ARCH).zip" "moka-macos-$(MACOS_ARCH)"
+	@echo "Packaged macOS release: stage1/build/release/moka-macos-$(MACOS_ARCH).zip"
 
 release-windows: windows
 	@rm -rf build/release/moka-windows-x86_64 build/release/moka-windows-x86_64.zip

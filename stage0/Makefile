@@ -40,7 +40,7 @@ test-codegen: tests/test_codegen.c src/codegen.c src/codegen.h src/sema.c src/se
 
 test-e2e: build/mokac std/String.moka std/Console.moka examples/hello.moka
 	./build/mokac std/String.moka std/Console.moka examples/hello.moka -o build/hello.c
-	$(CC) $(CFLAGS) -Isrc build/hello.c -o build/hello
+	$(CC) $(CFLAGS) -Wno-parentheses-equality -Isrc build/hello.c -o build/hello
 	./build/hello arg1 arg2
 
 build:

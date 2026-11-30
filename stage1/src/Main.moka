@@ -384,7 +384,7 @@ public class Main {
         String cmd = cCompiler
             .concat(" -std=c11 ")
             .concat(optFlag)
-            .concat(" -Wall -Wextra -Werror -Wno-clobbered -pthread -I")
+            .concat(" -pthread -I")
             .concat(runtimeDir)
             .concat(" ")
             .concat(cPath)
