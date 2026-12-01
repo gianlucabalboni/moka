@@ -24,6 +24,44 @@
 
 ---
 
+## Quick Start
+
+### Global Installation (`mokac` CLI)
+
+#### Install / Update from Latest Release (One-Liner)
+```bash
+# Linux / macOS
+curl -fsSL https://raw.githubusercontent.com/gianlucabalboni/moka/main/stage1/scripts/get-moka.sh | sh
+```
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/gianlucabalboni/moka/main/stage1/scripts/get-moka.ps1 | iex
+```
+
+#### Build & Install from Source
+```bash
+# 1. Build and test Stage 0 (C11 bootstrap compiler)
+make -C stage0 all
+
+# 2. Build Stage 1 via Stage 0, run all test suites, and verify bootstrap fixed-point
+make -C stage1 all
+
+# 3. Install mokac, std/, and runtime/ to ~/.local/ (adds `mokac` to ~/.local/bin)
+make -C stage1 install
+
+# Compile to an executable and run it
+mokac hello.moka -o hello
+./hello
+
+# Or compile and run in one step from any directory
+mokac -r hello.moka
+
+# Uninstall globally at any time
+make -C stage1 uninstall
+```
+
+---
+
 ## Examples
 
 ### 1. Unboxed Generics, `HashMap`, `ArrayList`, Sorting & `for-each`
@@ -136,46 +174,6 @@ Moka uses a two-stage **self-hosting bootstrap** pipeline:
    - **Generics via Monomorphization**: classes, interfaces, and methods with primitive and reference arguments
    - **Concurrency & GC**: `Thread`, `Runnable`, `Mutex`, `synchronized`, cooperative Stop-the-World Mark-and-Sweep GC
    - **Standard Library**: `String` (`Comparable<String>`, cached `hashCode`), `Comparable<T>`, `Comparator<T>`, `Console`, `Io`, `ByteBuffer`, `Math`, exception hierarchy (`std/Exceptions`), and `std/datastructures/*` (`Iterator`, `Iterable`, `Collection`, `List`, `Queue`, `Deque`, `Set`, `Map`, `ArrayList`, `ArrayDeque`, `LinkedList`, `Stack`, `PriorityQueue`, `HashMap`, `HashSet`, `TreeMap`, `TreeSet`, `Collections`)
-
----
-
-## Quick Start
-
-```bash
-# 1. Build and test Stage 0 (C11 bootstrap compiler)
-make -C stage0 all
-
-# 2. Build Stage 1 via Stage 0, run all 26 test suites, and verify bootstrap fixed-point
-make -C stage1 all
-```
-
-### Global Installation (`mokac` CLI)
-
-#### Install / Update from Latest Release (One-Liner)
-```bash
-# Linux / macOS
-curl -fsSL https://raw.githubusercontent.com/gianlucabalboni/moka/main/stage1/scripts/get-moka.sh | sh
-```
-```powershell
-# Windows (PowerShell)
-irm https://raw.githubusercontent.com/gianlucabalboni/moka/main/stage1/scripts/get-moka.ps1 | iex
-```
-
-#### Build & Install from Source
-```bash
-# Install mokac, std/, and runtime/ to ~/.local/ (adds `mokac` to ~/.local/bin)
-make -C stage1 install
-
-# Compile to an executable and run it
-mokac hello.moka -o hello
-./hello
-
-# Or compile and run in one step from any directory
-mokac -r hello.moka
-
-# Uninstall globally at any time
-make -C stage1 uninstall
-```
 
 ---
 

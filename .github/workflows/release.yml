@@ -12,7 +12,7 @@ jobs:
   build-linux-windows:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install build dependencies
         run: |
@@ -29,7 +29,7 @@ jobs:
         run: make -C stage1 release
 
       - name: Upload Linux & Windows release archives
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-linux-windows
           path: |
@@ -39,7 +39,7 @@ jobs:
   build-macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Build and test Stage 0
         run: make -C stage0 all
@@ -51,7 +51,7 @@ jobs:
         run: make -C stage1 release-macos
 
       - name: Upload macOS release archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-macos
           path: stage1/build/release/moka-macos-*.zip
@@ -61,7 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download all release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: release-assets
           merge-multiple: true
