@@ -1,0 +1,56 @@
+// Reverse Polish Notation (RPN) calculator using Stack<double> and try/catch
+import std/datastructures/Stack;
+import std/Exceptions;
+
+double evalRpn(String expr) {
+    Stack<double> st = new Stack<>();
+    int len = expr.length();
+    int i = 0;
+    while (i < len) {
+        while (i < len && (expr.byteAt(i) == ' ' || expr.byteAt(i) == '\t')) {
+            i++;
+        }
+        if (i >= len) break;
+        int start = i;
+        while (i < len && expr.byteAt(i) != ' ' && expr.byteAt(i) != '\t') {
+            i++;
+        }
+        String tok = expr.substring(start, i);
+
+        if (tok.equals("+") || tok.equals("-") || tok.equals("*") || tok.equals("/")) {
+            if (st.size() < 2) {
+                throw new IllegalArgumentException("not enough operands for '" + tok + "'");
+            }
+            double b = st.pop();
+            double a = st.pop();
+            if (tok.equals("+")) st.push(a + b);
+            else if (tok.equals("-")) st.push(a - b);
+            else if (tok.equals("*")) st.push(a * b);
+            else {
+                if (b == 0.0) throw new IllegalArgumentException("division by zero");
+                st.push(a / b);
+            }
+        } else {
+            st.push(tok.toDouble());
+        }
+    }
+    if (st.size() != 1) {
+        throw new IllegalArgumentException("malformed expression");
+    }
+    return st.pop();
+}
+
+Console.println("RPN Calculator (e.g. '3 4 + 2 * 7 /', empty line or 'q' to quit)");
+while (true) {
+    Console.print("> ");
+    String line = Console.readLine().trim();
+    if (line.length() == 0 || line.equals("q")) {
+        break;
+    }
+    try {
+        double res = evalRpn(line);
+        Console.println("= " + res);
+    } catch (Exception e) {
+        Console.println("Error: " + e.getMessage());
+    }
+}

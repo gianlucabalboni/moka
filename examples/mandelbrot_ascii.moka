@@ -1,0 +1,33 @@
+// ASCII Mandelbrot fractal rendered in Moka (script mode)
+
+String renderMandelbrot(int width, int height, int maxIter) {
+    ByteBuffer buf = new ByteBuffer(width * height + height);
+    String palette = " .:-=+*#%@";
+    int palLen = palette.length();
+
+    for (int py = 0; py < height; py++) {
+        double y0 = -1.2 + (2.4 * py) / (height - 1);
+        for (int px = 0; px < width; px++) {
+            double x0 = -2.0 + (3.0 * px) / (width - 1);
+            double x = 0.0;
+            double y = 0.0;
+            int iter = 0;
+            while (x * x + y * y <= 4.0 && iter < maxIter) {
+                double xTemp = x * x - y * y + x0;
+                y = 2.0 * x * y + y0;
+                x = xTemp;
+                iter++;
+            }
+            if (iter == maxIter) {
+                buf.appendByte('@');
+            } else {
+                int idx = (iter * (palLen - 1)) / maxIter;
+                buf.appendByte(palette.byteAt(idx));
+            }
+        }
+        buf.appendByte('\n');
+    }
+    return buf.toString();
+}
+
+Console.print(renderMandelbrot(78, 28, 60));

@@ -1,0 +1,74 @@
+// Multi-threaded prime counter using Thread, Runnable, and Mutex
+import std/Mutex;
+import std/Runnable;
+import std/Thread;
+
+class SharedResult {
+    public int total;
+    private Mutex mtx;
+
+    public SharedResult() {
+        this.total = 0;
+        this.mtx = new Mutex();
+    }
+
+    public void add(int count) {
+        this.mtx.lock();
+        this.total += count;
+        this.mtx.unlock();
+    }
+}
+
+class PrimeWorker implements Runnable {
+    private int start;
+    private int end;
+    private SharedResult result;
+
+    public PrimeWorker(int start, int end, SharedResult result) {
+        this.start = start;
+        this.end = end;
+        this.result = result;
+    }
+
+    private boolean isPrime(int n) {
+        if (n < 2) return false;
+        if (n == 2) return true;
+        if (n % 2 == 0) return false;
+        for (int d = 3; d * d <= n; d += 2) {
+            if (n % d == 0) return false;
+        }
+        return true;
+    }
+
+    public void run() {
+        int local = 0;
+        for (int n = this.start; n <= this.end; n++) {
+            if (this.isPrime(n)) {
+                local++;
+            }
+        }
+        this.result.add(local);
+    }
+}
+
+int limit = 200000;
+int numThreads = 4;
+int chunk = limit / numThreads;
+SharedResult result = new SharedResult();
+Thread[] workers = new Thread[numThreads];
+
+for (int t = 0; t < numThreads; t++) {
+    int lo = t * chunk + 1;
+    int hi = (t + 1) * chunk;
+    if (t == numThreads - 1) {
+        hi = limit;
+    }
+    workers[t] = new Thread(new PrimeWorker(lo, hi, result));
+    workers[t].start();
+}
+
+for (Thread w : workers) {
+    w.join();
+}
+
+Console.println("Primes up to " + limit + ": " + result.total);

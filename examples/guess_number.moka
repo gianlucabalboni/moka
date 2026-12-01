@@ -1,0 +1,26 @@
+// "Guess the Number" game in Moka script mode with input validation
+import std/Math;
+
+int secret = (int) (Math.random() * 100.0) + 1;
+int attempts = 0;
+
+Console.println("Guess the number between 1 and 100!");
+while (true) {
+    Console.print("Your guess: ");
+    int guess = 0;
+    try {
+        guess = Console.readInt();
+    } catch (Exception e) {
+        Console.println("Invalid input (" + e.getMessage() + "), exiting.");
+        break;
+    }
+    attempts++;
+    if (guess < secret) {
+        Console.println("Too low!");
+    } else if (guess > secret) {
+        Console.println("Too high!");
+    } else {
+        Console.println("You got it in " + attempts + " attempts!");
+        break;
+    }
+}

@@ -60,6 +60,7 @@ These classes are automatically included in every compilation (unless `--no-stdl
 - `min(int, int)`, `max(int, int)`, `min(double, double)`, `max(double, double)`
 - `sqrt(double)`, `pow(double, double)`, `sin(double)`, `cos(double)`, `tan(double)`
 - `log(double)`, `exp(double)`, `floor(double)`, `ceil(double)`, `round(double)`
+- `random()` — returns a pseudorandom `double` in `[0.0, 1.0)`
 
 ### Data Structures (`import std/datastructures/<Name>;`)
 Inspired by `java.util`, with unboxed generic support for primitives:

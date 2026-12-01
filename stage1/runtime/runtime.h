@@ -1263,4 +1263,26 @@ static inline int64_t rt_monotonic_ms(void) {
 #endif
 }
 
+static inline double rt_math_random(void) {
+    static pthread_mutex_t rng_mtx = PTHREAD_MUTEX_INITIALIZER;
+    static uint64_t rng_state = 0;
+    pthread_mutex_lock(&rng_mtx);
+    if (rng_state == 0) {
+        uint64_t seed = (uint64_t)time(NULL);
+        seed ^= (uint64_t)rt_monotonic_ms() * 0x9E3779B97F4A7C15ULL;
+        seed ^= (uint64_t)(uintptr_t)&rng_state * 0xBF58476D1CE4E5B9ULL;
+        seed ^= (uint64_t)clock();
+        if (seed == 0) seed = 0x9E3779B97F4A7C15ULL;
+        rng_state = seed;
+    }
+    uint64_t x = rng_state;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    rng_state = x;
+    pthread_mutex_unlock(&rng_mtx);
+    uint64_t r = x * 0x2545F4914F6CDD1DULL;
+    return (double)(r >> 11) * (1.0 / 9007199254740992.0);
+}
+
 #endif /* MOKA_RUNTIME_H */

@@ -1,0 +1,45 @@
+// Player leaderboard using HashMap, Sorting, Comparator, and for-each
+import std/Comparator;
+import std/Sorting;
+import std/datastructures/HashMap;
+import std/datastructures/Hasher;
+import std/datastructures/MapEntry;
+
+class EntryScoreDesc implements Comparator<MapEntry<String, int>> {
+    public int compare(MapEntry<String, int> a, MapEntry<String, int> b) {
+        if (a.getValue() > b.getValue()) return -1;
+        if (a.getValue() < b.getValue()) return 1;
+        return a.getKey().compareTo(b.getKey());
+    }
+}
+
+void addScore(HashMap<String, int> scores, String player, int pts) {
+    if (scores.containsKey(player)) {
+        scores.put(player, scores.get(player) + pts);
+    } else {
+        scores.put(player, pts);
+    }
+}
+
+HashMap<String, int> scores = new HashMap<>(new StringHasher());
+addScore(scores, "Alice", 120);
+addScore(scores, "Bob", 95);
+addScore(scores, "Charlie", 150);
+addScore(scores, "Alice", 50);
+addScore(scores, "Diana", 150);
+
+MapEntry<String, int>[] board = new MapEntry<String, int>[scores.size()];
+int idx = 0;
+for (MapEntry<String, int> e : scores.entrySet()) {
+    board[idx] = e;
+    idx++;
+}
+
+Sorting.sort(board, new EntryScoreDesc());
+
+Console.println("=== Leaderboard ===");
+int rank = 1;
+for (MapEntry<String, int> e : board) {
+    Console.println("#" + rank + " " + e.getKey() + ": " + e.getValue() + " pts");
+    rank++;
+}
