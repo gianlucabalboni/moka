@@ -1,8 +1,23 @@
-# <img src="assets/moka-logo.png" alt="Logo Moka" width="48" align="absmiddle" /> Moka
+<div align="center">
+  <img src="assets/moka-logo.png" alt="Logo Moka" width="110" />
+  <h1>Moka</h1>
+  <p><strong>Scrivi in Java. Distribuisci in C11.</strong></p>
+  <p>
+    <a href="https://github.com/gianlucabalboni/moka/releases"><img src="https://img.shields.io/badge/version-0.1.1-blue.svg" alt="Version 0.1.1" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License" /></a>
+    <img src="https://img.shields.io/badge/target-C11-orange.svg" alt="Target C11" />
+    <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg" alt="Platforms" />
+  </p>
+  <p>
+    <a href="#quick-start">Quick Start</a> •
+    <a href="#esempi">Esempi</a> •
+    <a href="#benchmark-moka-vs-openjdk-21">Benchmark</a> •
+    <a href="#documentazione">Documentazione</a> •
+    <a href="README.md">English</a>
+  </p>
+</div>
 
-> 🌐 **Lingua**: [English](README.md) | **Italiano**
-
-**Scrivi in Java. Distribuisci in C11.**
+---
 
 **Moka** è un linguaggio di programmazione staticamente tipizzato, con sintassi ispirata a Java, che compila ahead-of-time in **C11 standard** (`-std=c11 -O2 -pthread -lm`) **senza JVM, senza bytecode e senza dipendenze esterne**.
 
@@ -12,13 +27,13 @@
 
 | | Moka | Java (OpenJDK 21) |
 |---|---|---|
-| **Avvio a freddo (Cold Start)** | **`1.1 ms`** binario nativo | `31.4 ms` avvio JVM (`~28x` più lento) |
+| **Avvio a freddo (Cold Start)** | **`1.0 ms`** binario nativo | `31.9 ms` avvio JVM (`~31x` più lento) |
 | **Generici** | **Monomorfizzati e unboxed** (`ArrayList<int>`, `HashMap<int, int>`, `PriorityQueue<int>`) | Type-erasure con boxing (`Integer` allocato su heap) |
-| **Consumo di memoria** | **`13.51 MB`** (`ListInt`), **`118.40 MB`** (`DataStructuresBench`) | `76.12 MB` (`ListInt`), `290.97 MB` (`DataStructuresBench`) |
+| **Consumo di memoria** | **`13.91 MB`** (`ListInt`), **`118.05 MB`** (`DataStructuresBench`) | `76.04 MB` (`ListInt`), `285.52 MB` (`DataStructuresBench`) |
 | **Distribuzione** | Un singolo eseguibile nativo standalone | Richiede JRE / JVM installata |
 | **Interop con C** | Integrazione diretta `native` in C11 | Boilerplate JNI |
 
-- **Ergonomia familiare da Java**: classi, ereditarietà singola (`extends`), interfacce con ereditarietà (`interface A extends B, C`), `abstract`, `final`, `try / catch / finally / throw`, `synchronized`, `Thread` / `Mutex`, `for (T x : col)` (`for-each`), diamond `<>` con inferenza, e libreria `std/datastructures/*` ispirata a `java.util`.
+- **Ergonomia familiare da Java + Modalità Script**: scrivi in OOP completo (`class`, `extends`, `interface extends`, `abstract`, `final`, `try/catch/finally/throw`, `for-each`, diamond `<>`), oppure inizia subito con **funzioni e istruzioni top-level** senza dover dichiarare `class Main`.
 - **Generici sui primitivi a zero overhead**: `ArrayList<int>`, `TreeMap<int, int>` e `PriorityQueue<int>` memorizzano valori `int32_t` contigui con **zero boxing**.
 - **Self-Hosting verificato**: `stage1` compila se stesso generando C11 identico byte-per-byte (`stage1_gen1.c == stage1_gen2.c`).
 
@@ -26,19 +41,31 @@
 
 ## Quick Start
 
-### Installazione Globale (`mokac` CLI)
+### Installazione / Aggiornamento dall'ultima Release
 
-#### Installazione / Aggiornamento dall'ultima Release (One-Liner)
+**Linux / macOS:**
 ```bash
-# Linux / macOS
 curl -fsSL https://raw.githubusercontent.com/gianlucabalboni/moka/main/stage1/scripts/get-moka.sh | sh
 ```
+
+**Windows (PowerShell):**
 ```powershell
-# Windows (PowerShell)
 irm https://raw.githubusercontent.com/gianlucabalboni/moka/main/stage1/scripts/get-moka.ps1 | iex
 ```
 
-#### Compilazione e Installazione da Sorgente
+### Esegui il tuo primo programma
+
+```bash
+# Esegui al volo in modalità script (usa -O0: compila ed esegue in ~200 ms)
+mokac -r hello.moka
+
+# Compila un eseguibile standalone ottimizzato (-O2 di default)
+mokac hello.moka -o hello && ./hello
+```
+
+<details>
+<summary><strong>Compilazione e Installazione da Sorgente</strong></summary>
+
 ```bash
 # 1. Compila e testa Stage 0 (compilatore bootstrap in C11)
 make -C stage0 all
@@ -49,22 +76,36 @@ make -C stage1 all
 # 3. Installa mokac, std/ e runtime/ in ~/.local/ (aggiunge `mokac` in ~/.local/bin)
 make -C stage1 install
 
-# Compila in un eseguibile ed eseguilo
-mokac hello.moka -o hello
-./hello
-
-# Oppure compila ed esegui al volo da qualsiasi directory
-mokac -r hello.moka
-
 # Disinstalla globalmente in un colpo solo
 make -C stage1 uninstall
 ```
+
+</details>
 
 ---
 
 ## Esempi
 
-### 1. Generici unboxed, `HashMap`, `ArrayList`, ordinamento e `for-each`
+### 1. Modalità Script (Funzioni e Istruzioni Top-Level)
+
+```moka
+import std/Sorting;
+
+int fibonacci(int n) {
+    if (n <= 1) return n;
+    return fibonacci(n - 1) + fibonacci(n - 2);
+}
+
+int[] nums = new int[4];
+nums[0] = 42; nums[1] = 7; nums[2] = 19; nums[3] = fibonacci(6);
+Sorting.sort(nums);
+
+for (int n : nums) {
+    Console.println(n);
+}
+```
+
+### 2. Generici unboxed, `HashMap`, `ArrayList` e `for-each`
 
 ```moka
 import std/Comparator;
@@ -73,33 +114,28 @@ import std/datastructures/HashMap;
 import std/datastructures/Hasher;
 import std/datastructures/MapEntry;
 
-class Main {
-    public static int main() {
-        // ArrayList<int> senza boxing + merge sort stabile
-        ArrayList<int> nums = new ArrayList<>();
-        nums.add(42);
-        nums.add(7);
-        nums.add(19);
-        nums.sort(new IntComparator());
+// ArrayList<int> senza boxing + merge sort stabile
+ArrayList<int> nums = new ArrayList<>();
+nums.add(42);
+nums.add(7);
+nums.add(19);
+nums.sort(new IntComparator());
 
-        for (int n : nums) {
-            Console.println("num = " + n);
-        }
+for (int n : nums) {
+    Console.println("num = " + n);
+}
 
-        // HashMap<String, int> open-addressing (valori int non boxati)
-        HashMap<String, int> scores = new HashMap<>(new StringHasher());
-        scores.put("Alice", 95);
-        scores.put("Bob", 88);
+// HashMap<String, int> open-addressing (valori int non boxati)
+HashMap<String, int> scores = new HashMap<>(new StringHasher());
+scores.put("Alice", 95);
+scores.put("Bob", 88);
 
-        for (MapEntry<String, int> entry : scores.entrySet()) {
-            Console.println(entry.getKey() + " -> " + entry.getValue());
-        }
-        return 0;
-    }
+for (MapEntry<String, int> entry : scores.entrySet()) {
+    Console.println(entry.getKey() + " -> " + entry.getValue());
 }
 ```
 
-### 2. Eccezioni, Interfacce e `PriorityQueue`
+### 3. Eccezioni, Interfacce e `PriorityQueue`
 
 ```moka
 import std/Comparable;
@@ -122,25 +158,20 @@ class Job implements Comparable<Job> {
     }
 }
 
-class Main {
-    public static int main() {
-        PriorityQueue<Job> pq = new PriorityQueue<>(new NaturalOrder<Job>());
-        pq.offer(new Job(3, "low"));
-        pq.offer(new Job(1, "urgent"));
-        pq.offer(new Job(2, "normal"));
+PriorityQueue<Job> pq = new PriorityQueue<>(new NaturalOrder<Job>());
+pq.offer(new Job(3, "low"));
+pq.offer(new Job(1, "urgent"));
+pq.offer(new Job(2, "normal"));
 
-        while (!pq.isEmpty()) {
-            Job j = pq.poll();
-            Console.println(j.name + " (" + j.priority + ")");
-        }
+while (!pq.isEmpty()) {
+    Job j = pq.poll();
+    Console.println(j.name + " (" + j.priority + ")");
+}
 
-        try {
-            pq.remove(); // lancia NoSuchElementException su coda vuota
-        } catch (NoSuchElementException e) {
-            Console.println("Eccezione catturata: " + e.getMessage());
-        }
-        return 0;
-    }
+try {
+    pq.remove(); // lancia NoSuchElementException su coda vuota
+} catch (NoSuchElementException e) {
+    Console.println("Eccezione catturata: " + e.getMessage());
 }
 ```
 
@@ -170,31 +201,29 @@ Il progetto segue una strategia di **bootstrapping (self-hosting)** in due stadi
 2. **[`stage1/`](stage1/README.md)** — Compilatore **self-hosting** completo scritto in **Moka** (`stage1/src/*.moka`), dotato di:
    - **Tipi primitivi**: `int`, `long`, `float`, `double`, `byte`, `char`, `boolean` + `default(T)`
    - **OOP e Interfacce**: ereditarietà singola (`extends`), `super`, VTable, `interface` con ereditarietà (`interface A extends B, C`), `abstract`, `final`, `static class`, overloading, `instanceof` e downcast controllati
-   - **Controllo di flusso**: `for`, `for (T x : col)` (`for-each`), `while`, `switch`, `try / catch / finally / throw`
+   - **Controllo di flusso e Modalità Script**: funzioni e istruzioni top-level, `for`, `for (T x : col)` (`for-each`), `while`, `switch`, `try / catch / finally / throw`
    - **Generici tramite Monomorfizzazione**: classi, interfacce e metodi generici per primitivi e oggetti
    - **Concorrenza e GC**: `Thread`, `Runnable`, `Mutex`, `synchronized`, Garbage Collector Mark-and-Sweep Stop-the-World
-   - **Libreria Standard**: `String` (`Comparable<String>`, `hashCode` con cache), `Comparable<T>`, `Comparator<T>`, `Console`, `Io`, `ByteBuffer`, `Math`, gerarchia eccezioni (`std/Exceptions`) e `std/datastructures/*` (`Iterator`, `Iterable`, `Collection`, `List`, `Queue`, `Deque`, `Set`, `Map`, `ArrayList`, `ArrayDeque`, `LinkedList`, `Stack`, `PriorityQueue`, `HashMap`, `HashSet`, `TreeMap`, `TreeSet`, `Collections`)
+   - **Libreria Standard**: `String` (`Comparable<String>`, `hashCode` con cache, `trim`, `toCharArray`), `Console` (overload `print`/`println`, `read*` validati), `Sorting`, `Comparable<T>`, `Comparator<T>`, `Io`, `ByteBuffer`, `Math`, `std/Exceptions` e `std/datastructures/*` (`Iterator`, `Iterable`, `Collection`, `List`, `Queue`, `Deque`, `Set`, `Map`, `ArrayList`, `ArrayDeque`, `LinkedList`, `Stack`, `PriorityQueue`, `HashMap`, `HashSet`, `TreeMap`, `TreeSet`, `Collections`)
 
 ---
 
 ## Documentazione
 
-- **Italiano**:
-  - [Indice Documentazione](docs/it/README.md)
-  - [Guida al Linguaggio](docs/it/language-guide.md)
-  - [Libreria Standard](docs/it/stdlib.md)
-  - [CLI, Installazione e Runtime](docs/it/cli-and-runtime.md)
-  - [Architettura Interna (Stage 0 & Stage 1)](docs/it/internals.md)
-- **English**:
-  - [Documentation Index](docs/en/README.md)
-  - [Language Guide](docs/en/language-guide.md)
-  - [Standard Library Reference](docs/en/stdlib.md)
-  - [CLI, Installation & Runtime](docs/en/cli-and-runtime.md)
-  - [Compiler Internals (Stage 0 & Stage 1)](docs/en/internals.md)
+| Italiano | English |
+|---|---|
+| [Indice Documentazione](docs/it/README.md) | [Documentation Index](docs/en/README.md) |
+| [Guida al Linguaggio](docs/it/language-guide.md) | [Language Guide](docs/en/language-guide.md) |
+| [Libreria Standard](docs/it/stdlib.md) | [Standard Library Reference](docs/en/stdlib.md) |
+| [CLI, Installazione e Runtime](docs/it/cli-and-runtime.md) | [CLI, Installation & Runtime](docs/en/cli-and-runtime.md) |
+| [Architettura Interna (Stage 0 & Stage 1)](docs/it/internals.md) | [Compiler Internals (Stage 0 & Stage 1)](docs/en/internals.md) |
 
 ---
 
 ## Struttura del Repository
+
+<details>
+<summary><strong>Esplora la struttura del progetto</strong></summary>
 
 ```text
 moka/
@@ -210,11 +239,14 @@ moka/
 └── stage1/                # Compilatore self-hosting, runtime, stdlib e test
     ├── Makefile
     ├── runtime/           # Runtime C11 (GC STW, eccezioni, pthread, monitor)
+    ├── scripts/           # Script di installazione e release
     ├── src/               # Sorgenti compilatore Stage 1
     ├── std/               # Libreria standard Stage 1 completa
     ├── std_boot/          # Stdlib compatibile Stage 0 per compilare stage1/src
     └── tests/             # Suite di test end-to-end
 ```
+
+</details>
 
 ---
 
