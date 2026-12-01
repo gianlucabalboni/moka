@@ -1,0 +1,178 @@
+import std/Comparator;
+import std/Exceptions;
+
+/**
+ * Static sorting and array utility algorithms for primitive, reference, and generic arrays.
+ * Uses a stable hybrid insertion/merge sort (O(n log n) worst-case, adaptive on sorted runs).
+ */
+public static class Sorting {
+    /** Sorts an entire array in place using the given Comparator<T>. */
+    public static <T> void sort(T[] arr, Comparator<T> cmp) {
+        if (arr == null || cmp == null) {
+            throw new NullPointerException("Sorting.sort: null argument");
+        }
+        Sorting.sortRange(arr, 0, arr.length, cmp);
+    }
+
+    /** Sorts the subrange [fromIndex, toIndex) of arr in place using cmp. */
+    public static <T> void sortRange(T[] arr, int fromIndex, int toIndex, Comparator<T> cmp) {
+        if (arr == null || cmp == null) {
+            throw new NullPointerException("Sorting.sortRange: null argument");
+        }
+        if (fromIndex > toIndex) {
+            throw new IllegalArgumentException("Sorting.sortRange: fromIndex > toIndex");
+        }
+        if (fromIndex < 0 || toIndex > arr.length) {
+            throw new IndexOutOfBoundsException("Sorting.sortRange: index out of bounds");
+        }
+        int len = toIndex - fromIndex;
+        if (len <= 1) {
+            return;
+        }
+        T[] aux = new T[arr.length];
+        Sorting.mergeSort(arr, fromIndex, toIndex - 1, aux, cmp);
+    }
+
+    /** Sorts a primitive int[] array in ascending order. */
+    public static void sort(int[] arr) {
+        Sorting.sort(arr, new IntComparator());
+    }
+
+    /** Sorts a primitive long[] array in ascending order. */
+    public static void sort(long[] arr) {
+        Sorting.sort(arr, new LongComparator());
+    }
+
+    /** Sorts a primitive double[] array in ascending order. */
+    public static void sort(double[] arr) {
+        Sorting.sort(arr, new DoubleComparator());
+    }
+
+    /** Sorts a primitive float[] array in ascending order. */
+    public static void sort(float[] arr) {
+        Sorting.sort(arr, new FloatComparator());
+    }
+
+    /** Sorts a primitive char[] array in ascending order. */
+    public static void sort(char[] arr) {
+        Sorting.sort(arr, new CharComparator());
+    }
+
+    /** Sorts a primitive byte[] array in ascending order. */
+    public static void sort(byte[] arr) {
+        Sorting.sort(arr, new ByteComparator());
+    }
+
+    /** Sorts an array of Comparable<T> elements in natural ascending order. */
+    public static <T> void sort(T[] arr) {
+        if (arr == null) {
+            throw new NullPointerException("Sorting.sort: array is null");
+        }
+        Sorting.sort(arr, new NaturalOrder<T>());
+    }
+
+    private static <T> void insertionSort(T[] arr, int lo, int hi, Comparator<T> cmp) {
+        for (int i = lo + 1; i <= hi; i++) {
+            T key = arr[i];
+            int j = i - 1;
+            while (j >= lo && cmp.compare(arr[j], key) > 0) {
+                arr[j + 1] = arr[j];
+                j = j - 1;
+            }
+            arr[j + 1] = key;
+        }
+    }
+
+    private static <T> void mergeSort(T[] arr, int lo, int hi, T[] aux, Comparator<T> cmp) {
+        if (hi - lo < 16) {
+            Sorting.insertionSort(arr, lo, hi, cmp);
+            return;
+        }
+        int mid = lo + (hi - lo) / 2;
+        Sorting.mergeSort(arr, lo, mid, aux, cmp);
+        Sorting.mergeSort(arr, mid + 1, hi, aux, cmp);
+        if (cmp.compare(arr[mid], arr[mid + 1]) <= 0) {
+            return;
+        }
+        for (int k = lo; k <= hi; k++) {
+            aux[k] = arr[k];
+        }
+        int i = lo;
+        int j = mid + 1;
+        for (int k = lo; k <= hi; k++) {
+            if (i > mid) {
+                arr[k] = aux[j];
+                j = j + 1;
+            } else if (j > hi) {
+                arr[k] = aux[i];
+                i = i + 1;
+            } else if (cmp.compare(aux[i], aux[j]) <= 0) {
+                arr[k] = aux[i];
+                i = i + 1;
+            } else {
+                arr[k] = aux[j];
+                j = j + 1;
+            }
+        }
+    }
+
+    /** Binary search on a sorted array; returns index or -(insertionPoint) - 1. */
+    public static <T> int binarySearch(T[] arr, T key, Comparator<T> cmp) {
+        if (arr == null || cmp == null) {
+            throw new NullPointerException("Sorting.binarySearch: null argument");
+        }
+        int lo = 0;
+        int hi = arr.length - 1;
+        while (lo <= hi) {
+            int mid = lo + (hi - lo) / 2;
+            int c = cmp.compare(arr[mid], key);
+            if (c < 0) {
+                lo = mid + 1;
+            } else if (c > 0) {
+                hi = mid - 1;
+            } else {
+                return mid;
+            }
+        }
+        return -(lo + 1);
+    }
+
+    /** Returns true if arr is sorted in non-decreasing order according to cmp. */
+    public static <T> boolean isSorted(T[] arr, Comparator<T> cmp) {
+        if (arr == null || cmp == null) {
+            throw new NullPointerException("Sorting.isSorted: null argument");
+        }
+        for (int i = 1; i < arr.length; i++) {
+            if (cmp.compare(arr[i - 1], arr[i]) > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Reverses the elements of arr in place. */
+    public static <T> void reverse(T[] arr) {
+        if (arr == null) {
+            throw new NullPointerException("Sorting.reverse: array is null");
+        }
+        int i = 0;
+        int j = arr.length - 1;
+        while (i < j) {
+            T tmp = arr[i];
+            arr[i] = arr[j];
+            arr[j] = tmp;
+            i = i + 1;
+            j = j - 1;
+        }
+    }
+
+    /** Fills all elements of arr with val. */
+    public static <T> void fill(T[] arr, T val) {
+        if (arr == null) {
+            throw new NullPointerException("Sorting.fill: array is null");
+        }
+        for (int i = 0; i < arr.length; i++) {
+            arr[i] = val;
+        }
+    }
+}

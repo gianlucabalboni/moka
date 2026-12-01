@@ -5,13 +5,14 @@
 ## `mokac` CLI Usage
 
 ```text
-Usage: mokac <file1.moka> [file2.moka ...] [-o <output>] [-r|--run] [-O0|-O1|-O2|-O3] [--emit-c] [--keep-c] [--no-stdlib] [--cc <compiler>] [--std-dir <dir>] [--runtime <header>] [--runtime-dir <dir>]
+Usage: mokac <file1.moka> [file2.moka ...] [-o <output>] [-r|--run] [-v|--version] [-O0|-O1|-O2|-O3] [--emit-c] [--keep-c] [--no-stdlib] [--cc <compiler>] [--std-dir <dir>] [--runtime <header>] [--runtime-dir <dir>]
 ```
 
 | Flag | Description |
 |---|---|
 | `-o <output>` | Output executable path (or `.c` file if ending in `.c`) |
 | `-r`, `--run` | Compile to a temporary binary (with `-O0` by default), run it immediately, and clean up |
+| `-v`, `--version` | Print `mokac` version and exit |
 | `-O0`, `-O1`, `-O2`, `-O3` | Override C compiler optimization level (defaults to `-O0` with `-r`, `-O2` otherwise) |
 | `--emit-c` | Emit C11 source only without invoking `cc` |
 | `--keep-c` | Keep the intermediate `.c` file after building the executable |

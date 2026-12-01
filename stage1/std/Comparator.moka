@@ -124,6 +124,21 @@ public class CharComparator implements Comparator<char> {
 }
 
 /**
+ * Native unboxed comparator for primitive byte.
+ */
+public class ByteComparator implements Comparator<byte> {
+    public int compare(byte a, byte b) {
+        if (a < b) {
+            return -1;
+        }
+        if (a > b) {
+            return 1;
+        }
+        return 0;
+    }
+}
+
+/**
  * Native unboxed comparator for primitive boolean (false < true).
  */
 public class BooleanComparator implements Comparator<boolean> {

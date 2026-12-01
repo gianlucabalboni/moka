@@ -69,5 +69,11 @@ Ispirate a `java.util`, con generici monomorfizzati senza boxing per i primitivi
 - **Utilità**: `Collections` (`sort`, `reverse`, `min`, `max`, `binarySearch`, ecc.)
 
 ### Confronto ed Eccezioni (`std/Comparable`, `std/Comparator`, `std/Exceptions`)
-- `Comparable<T>`, `Comparator<T>` (`NaturalOrder<T>`, `ReverseOrder<T>`, `IntComparator`, `LongComparator`, `DoubleComparator`, `StringComparator`)
+- `Comparable<T>`, `Comparator<T>` (`NaturalOrder<T>`, `ReverseOrder<T>`, `IntComparator`, `LongComparator`, `DoubleComparator`, `FloatComparator`, `CharComparator`, `ByteComparator`, `BooleanComparator`, `StringComparator`, `StringIgnoreCaseComparator`)
 - Gerarchia eccezioni: `IndexOutOfBoundsException`, `NoSuchElementException`, `IllegalArgumentException`, `IllegalStateException`, `ConcurrentModificationException`, `NullPointerException`
+
+### Ordinamento e Utilità per Array (`import std/Sorting;`)
+`public static class Sorting`:
+- `sort(T[] arr, Comparator<T> cmp)`, `sortRange(T[] arr, int from, int to, Comparator<T> cmp)` — merge/insertion sort stabile per qualsiasi array primitivo, oggetto o generico
+- `sort(T[] arr)` (per tipi `Comparable<T>`), più `sort(int[])`, `sort(long[])`, `sort(double[])`, `sort(float[])`, `sort(char[])`, `sort(byte[])`
+- `binarySearch(T[] arr, T key, Comparator<T> cmp)`, `isSorted(T[] arr, Comparator<T> cmp)`, `reverse(T[] arr)`, `fill(T[] arr, T val)`

@@ -8,9 +8,9 @@ STD_FILES = std/Comparable.moka std/Comparator.moka std/Exceptions.moka std/Stri
 BOOT_STD_FILES = std_boot/String.moka std_boot/Console.moka std_boot/ByteBuffer.moka std_boot/Io.moka std_boot/Exception.moka
 SRC_FILES = src/Token.moka src/Lexer.moka src/Ast.moka src/Parser.moka src/Sema.moka src/Codegen.moka src/Main.moka
 
-.PHONY: all stage0 mokac test-std test-lexer test-e2e test-gc test-features test-inheritance test-interfaces test-console-input test-import test-static-fields test-phase-a test-phase-b test-phase-c test-final test-phase-d test-phase-e test-phase-f test-phase0 test-ds-interfaces test-arraylist test-arraydeque test-hashmap test-priorityqueue test-linkedlist test-treemap test-foreach test-toplevel test-bootstrap install uninstall windows release-linux release-macos release-windows release clean
+.PHONY: all stage0 mokac test-std test-lexer test-e2e test-gc test-features test-inheritance test-interfaces test-console-input test-import test-static-fields test-phase-a test-phase-b test-phase-c test-final test-phase-d test-phase-e test-phase-f test-phase0 test-ds-interfaces test-arraylist test-arraydeque test-hashmap test-priorityqueue test-linkedlist test-treemap test-foreach test-toplevel test-sorting test-bootstrap install uninstall windows release-linux release-macos release-windows release clean
 
-all: mokac test-std test-lexer test-e2e test-gc test-features test-inheritance test-interfaces test-console-input test-import test-static-fields test-phase-a test-phase-b test-phase-c test-final test-phase-d test-phase-e test-phase-f test-phase0 test-ds-interfaces test-arraylist test-arraydeque test-hashmap test-priorityqueue test-linkedlist test-treemap test-foreach test-toplevel test-bootstrap
+all: mokac test-std test-lexer test-e2e test-gc test-features test-inheritance test-interfaces test-console-input test-import test-static-fields test-phase-a test-phase-b test-phase-c test-final test-phase-d test-phase-e test-phase-f test-phase0 test-ds-interfaces test-arraylist test-arraydeque test-hashmap test-priorityqueue test-linkedlist test-treemap test-foreach test-toplevel test-sorting test-bootstrap
 
 stage0:
 	$(MAKE) -C ../stage0 mokac
@@ -133,6 +133,10 @@ test-foreach: build/mokac $(STD_FILES) tests/test_foreach.moka
 test-toplevel: build/mokac $(STD_FILES) tests/test_toplevel.moka
 	$(MOKAC_TEST) tests/test_toplevel.moka -o build/test_toplevel
 	./build/test_toplevel
+
+test-sorting: build/mokac $(STD_FILES) tests/test_sorting.moka
+	$(MOKAC_TEST) tests/test_sorting.moka -o build/test_sorting
+	./build/test_sorting
 
 test-bootstrap: build/mokac $(BOOT_STD_FILES) $(SRC_FILES)
 	./build/mokac --emit-c $(BOOT_STD_FILES) $(SRC_FILES) -o build/stage1_gen1.c

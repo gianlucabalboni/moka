@@ -151,6 +151,17 @@ make -C stage1 all
 
 ### Installazione Globale (`mokac` CLI)
 
+#### Installazione / Aggiornamento dall'ultima Release (One-Liner)
+```bash
+# Linux / macOS
+curl -fsSL https://raw.githubusercontent.com/gianlucabalboni/moka/main/stage1/scripts/get-moka.sh | sh
+```
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/gianlucabalboni/moka/main/stage1/scripts/get-moka.ps1 | iex
+```
+
+#### Compilazione e Installazione da Sorgente
 ```bash
 # Installa mokac, std/ e runtime/ in ~/.local/ (aggiunge `mokac` in ~/.local/bin)
 make -C stage1 install

@@ -5,13 +5,14 @@
 ## Utilizzo della CLI `mokac`
 
 ```text
-Usage: mokac <file1.moka> [file2.moka ...] [-o <output>] [-r|--run] [-O0|-O1|-O2|-O3] [--emit-c] [--keep-c] [--no-stdlib] [--cc <compiler>] [--std-dir <dir>] [--runtime <header>] [--runtime-dir <dir>]
+Usage: mokac <file1.moka> [file2.moka ...] [-o <output>] [-r|--run] [-v|--version] [-O0|-O1|-O2|-O3] [--emit-c] [--keep-c] [--no-stdlib] [--cc <compiler>] [--std-dir <dir>] [--runtime <header>] [--runtime-dir <dir>]
 ```
 
 | Opzione | Descrizione |
 |---|---|
 | `-o <output>` | Percorso del file eseguibile (o `.c` se termina con `.c`) |
 | `-r`, `--run` | Compila in un binario temporaneo (con `-O0` di default), esegue subito e pulisce il binario |
+| `-v`, `--version` | Stampa la versione di `mokac` ed esce |
 | `-O0`, `-O1`, `-O2`, `-O3` | Imposta il livello di ottimizzazione del compilatore C (default: `-O0` con `-r`, `-O2` altrimenti) |
 | `--emit-c` | Genera solo il sorgente C11 senza invocare `cc` |
 | `--keep-c` | Mantiene il file `.c` intermedio dopo la compilazione |
