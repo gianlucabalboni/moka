@@ -8,9 +8,9 @@ STD_FILES = std/Comparable.moka std/Comparator.moka std/Exceptions.moka std/Stri
 BOOT_STD_FILES = std_boot/String.moka std_boot/Console.moka std_boot/ByteBuffer.moka std_boot/Io.moka std_boot/Exception.moka
 SRC_FILES = src/Token.moka src/Lexer.moka src/Ast.moka src/Parser.moka src/Sema.moka src/Codegen.moka src/Main.moka
 
-.PHONY: all stage0 mokac test-std test-lexer test-e2e test-gc test-features test-inheritance test-interfaces test-console-input test-import test-static-fields test-phase-a test-phase-b test-phase-c test-final test-phase-d test-phase-e test-phase-f test-phase0 test-ds-interfaces test-arraylist test-arraydeque test-hashmap test-priorityqueue test-linkedlist test-treemap test-foreach test-toplevel test-sorting test-bootstrap install uninstall windows release-linux release-macos release-windows release clean
+.PHONY: all stage0 mokac test-std test-lexer test-e2e test-gc test-features test-inheritance test-interfaces test-console-input test-import test-static-fields test-phase-a test-phase-b test-phase-c test-final test-phase-d test-phase-e test-phase-f test-phase0 test-ds-interfaces test-arraylist test-arraydeque test-hashmap test-priorityqueue test-linkedlist test-treemap test-foreach test-toplevel test-sorting test-json test-socket test-bootstrap install uninstall windows release-linux release-macos release-windows release clean
 
-all: mokac test-std test-lexer test-e2e test-gc test-features test-inheritance test-interfaces test-console-input test-import test-static-fields test-phase-a test-phase-b test-phase-c test-final test-phase-d test-phase-e test-phase-f test-phase0 test-ds-interfaces test-arraylist test-arraydeque test-hashmap test-priorityqueue test-linkedlist test-treemap test-foreach test-toplevel test-sorting test-bootstrap
+all: mokac test-std test-lexer test-e2e test-gc test-features test-inheritance test-interfaces test-console-input test-import test-static-fields test-phase-a test-phase-b test-phase-c test-final test-phase-d test-phase-e test-phase-f test-phase0 test-ds-interfaces test-arraylist test-arraydeque test-hashmap test-priorityqueue test-linkedlist test-treemap test-foreach test-toplevel test-sorting test-json test-socket test-bootstrap
 
 stage0:
 	$(MAKE) -C ../stage0 mokac
@@ -138,6 +138,14 @@ test-sorting: build/mokac $(STD_FILES) tests/test_sorting.moka
 	$(MOKAC_TEST) tests/test_sorting.moka -o build/test_sorting
 	./build/test_sorting
 
+test-json: build/mokac $(STD_FILES) tests/test_json.moka
+	$(MOKAC_TEST) tests/test_json.moka -o build/test_json
+	./build/test_json
+
+test-socket: build/mokac $(STD_FILES) tests/test_socket.moka
+	$(MOKAC_TEST) tests/test_socket.moka -o build/test_socket
+	./build/test_socket
+
 test-bootstrap: build/mokac $(BOOT_STD_FILES) $(SRC_FILES)
 	./build/mokac --emit-c $(BOOT_STD_FILES) $(SRC_FILES) -o build/stage1_gen1.c
 	$(CC) $(TEST_CFLAGS) -I$(RUNTIME_DIR) build/stage1_gen1.c -o build/mokac_s2 -lm
@@ -168,7 +176,7 @@ UNAME_S := $(shell uname -s)
 
 windows: build/mokac
 	@mkdir -p build/windows
-	$(MINGW_CC) -std=c11 -O2 -Wall -Wextra -Werror -pthread -I$(RUNTIME_DIR) build/stage1.c -o build/windows/mokac.exe -lm
+	$(MINGW_CC) -std=c11 -O2 -Wall -Wextra -Werror -pthread -I$(RUNTIME_DIR) build/stage1.c -o build/windows/mokac.exe -lm -lws2_32
 	rm -rf build/windows/std build/windows/runtime
 	cp -r std build/windows/std
 	cp -r runtime build/windows/runtime

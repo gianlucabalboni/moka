@@ -1,0 +1,654 @@
+import std/Exceptions;
+import std/datastructures/ArrayList;
+import std/datastructures/HashMap;
+import std/datastructures/Hasher;
+import std/datastructures/MapEntry;
+
+/**
+ * Type tags for JsonValue.
+ */
+public static class JsonType {
+    public static int NULL()   { return 0; }
+    public static int BOOL()   { return 1; }
+    public static int NUMBER() { return 2; }
+    public static int STRING() { return 3; }
+    public static int ARRAY()  { return 4; }
+    public static int OBJECT() { return 5; }
+}
+
+/**
+ * Represents a dynamically-typed JSON value (null, boolean, number, string, array, or object).
+ */
+public class JsonValue {
+    private int kind;
+    private boolean boolVal;
+    private double numVal;
+    private String strVal;
+    private ArrayList<JsonValue> arrVal;
+    private HashMap<String, JsonValue> objVal;
+
+    private JsonValue(int kind) {
+        this.kind = kind;
+        this.boolVal = false;
+        this.numVal = 0.0;
+        this.strVal = null;
+        this.arrVal = null;
+        this.objVal = null;
+    }
+
+    public static JsonValue nullVal() {
+        return new JsonValue(JsonType.NULL());
+    }
+
+    public static JsonValue ofBool(boolean b) {
+        JsonValue v = new JsonValue(JsonType.BOOL());
+        v.boolVal = b;
+        return v;
+    }
+
+    public static JsonValue ofNumber(double n) {
+        JsonValue v = new JsonValue(JsonType.NUMBER());
+        v.numVal = n;
+        return v;
+    }
+
+    public static JsonValue ofInt(int n) {
+        return JsonValue.ofNumber((double) n);
+    }
+
+    public static JsonValue ofString(String s) {
+        if (s == null) {
+            return JsonValue.nullVal();
+        }
+        JsonValue v = new JsonValue(JsonType.STRING());
+        v.strVal = s;
+        return v;
+    }
+
+    public static JsonValue array() {
+        JsonValue v = new JsonValue(JsonType.ARRAY());
+        v.arrVal = new ArrayList<JsonValue>();
+        return v;
+    }
+
+    public static JsonValue ofArray(ArrayList<JsonValue> list) {
+        if (list == null) {
+            return JsonValue.nullVal();
+        }
+        JsonValue v = new JsonValue(JsonType.ARRAY());
+        v.arrVal = list;
+        return v;
+    }
+
+    public static JsonValue object() {
+        JsonValue v = new JsonValue(JsonType.OBJECT());
+        v.objVal = new HashMap<String, JsonValue>(new StringHasher());
+        return v;
+    }
+
+    public static JsonValue ofObject(HashMap<String, JsonValue> map) {
+        if (map == null) {
+            return JsonValue.nullVal();
+        }
+        JsonValue v = new JsonValue(JsonType.OBJECT());
+        v.objVal = map;
+        return v;
+    }
+
+    public int type() { return this.kind; }
+    public boolean isNull() { return this.kind == JsonType.NULL(); }
+    public boolean isBool() { return this.kind == JsonType.BOOL(); }
+    public boolean isNumber() { return this.kind == JsonType.NUMBER(); }
+    public boolean isString() { return this.kind == JsonType.STRING(); }
+    public boolean isArray() { return this.kind == JsonType.ARRAY(); }
+    public boolean isObject() { return this.kind == JsonType.OBJECT(); }
+
+    public boolean asBool() {
+        if (this.kind != JsonType.BOOL()) {
+            throw new IllegalStateException("JsonValue is not a boolean");
+        }
+        return this.boolVal;
+    }
+
+    public double asNumber() {
+        if (this.kind != JsonType.NUMBER()) {
+            throw new IllegalStateException("JsonValue is not a number");
+        }
+        return this.numVal;
+    }
+
+    public int asInt() {
+        return (int) this.asNumber();
+    }
+
+    public long asLong() {
+        return (long) this.asNumber();
+    }
+
+    public String asString() {
+        if (this.kind != JsonType.STRING()) {
+            throw new IllegalStateException("JsonValue is not a string");
+        }
+        return this.strVal;
+    }
+
+    public ArrayList<JsonValue> asArray() {
+        if (this.kind != JsonType.ARRAY()) {
+            throw new IllegalStateException("JsonValue is not an array");
+        }
+        return this.arrVal;
+    }
+
+    public HashMap<String, JsonValue> asObject() {
+        if (this.kind != JsonType.OBJECT()) {
+            throw new IllegalStateException("JsonValue is not an object");
+        }
+        return this.objVal;
+    }
+
+    public int size() {
+        if (this.kind == JsonType.ARRAY()) {
+            return this.arrVal.size();
+        }
+        if (this.kind == JsonType.OBJECT()) {
+            return this.objVal.size();
+        }
+        throw new IllegalStateException("JsonValue is not an array or object");
+    }
+
+    public JsonValue get(int index) {
+        return this.asArray().get(index);
+    }
+
+    public JsonValue add(JsonValue val) {
+        if (val == null) {
+            this.asArray().add(JsonValue.nullVal());
+        } else {
+            this.asArray().add(val);
+        }
+        return this;
+    }
+
+    public boolean has(String key) {
+        return this.asObject().containsKey(key);
+    }
+
+    public JsonValue get(String key) {
+        return this.asObject().get(key);
+    }
+
+    public JsonValue put(String key, JsonValue val) {
+        if (key == null) {
+            throw new NullPointerException("JsonValue.put: key is null");
+        }
+        if (val == null) {
+            this.asObject().put(key, JsonValue.nullVal());
+        } else {
+            this.asObject().put(key, val);
+        }
+        return this;
+    }
+
+    public String stringify() {
+        return Json.stringify(this);
+    }
+
+    public String stringifyPretty() {
+        return Json.stringifyPretty(this, 2);
+    }
+
+    public String stringifyPretty(int indentSpaces) {
+        return Json.stringifyPretty(this, indentSpaces);
+    }
+}
+
+class JsonParser {
+    private String src;
+    private int len;
+    private int pos;
+
+    public JsonParser(String src) {
+        this.src = src;
+        this.len = src.length();
+        this.pos = 0;
+    }
+
+    private void skipWs() {
+        while (this.pos < this.len) {
+            byte c = this.src.byteAt(this.pos);
+            if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+                this.pos = this.pos + 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    private IllegalArgumentException err(String msg) {
+        return new IllegalArgumentException("JSON parse error at offset " + this.pos + ": " + msg);
+    }
+
+    public JsonValue parseRoot() {
+        this.skipWs();
+        if (this.pos >= this.len) {
+            throw this.err("empty input");
+        }
+        JsonValue v = this.parseValue(0);
+        this.skipWs();
+        if (this.pos < this.len) {
+            throw this.err("unexpected trailing characters");
+        }
+        return v;
+    }
+
+    private JsonValue parseValue(int depth) {
+        if (depth > 512) {
+            throw this.err("maximum nesting depth exceeded");
+        }
+        this.skipWs();
+        if (this.pos >= this.len) {
+            throw this.err("unexpected end of input");
+        }
+        byte c = this.src.byteAt(this.pos);
+        if (c == 'n') return this.parseNull();
+        if (c == 't') return this.parseTrue();
+        if (c == 'f') return this.parseFalse();
+        if (c == '"') return JsonValue.ofString(this.parseString());
+        if (c == '[') return this.parseArray(depth + 1);
+        if (c == '{') return this.parseObject(depth + 1);
+        if (c == '-' || (c >= '0' && c <= '9')) return this.parseNumber();
+        throw this.err("unexpected character");
+    }
+
+    private void expectLiteral(String lit) {
+        int n = lit.length();
+        if (this.pos + n > this.len) {
+            throw this.err("expected '" + lit + "'");
+        }
+        for (int i = 0; i < n; i++) {
+            if (this.src.byteAt(this.pos + i) != lit.byteAt(i)) {
+                throw this.err("expected '" + lit + "'");
+            }
+        }
+        this.pos = this.pos + n;
+    }
+
+    private JsonValue parseNull() {
+        this.expectLiteral("null");
+        return JsonValue.nullVal();
+    }
+
+    private JsonValue parseTrue() {
+        this.expectLiteral("true");
+        return JsonValue.ofBool(true);
+    }
+
+    private JsonValue parseFalse() {
+        this.expectLiteral("false");
+        return JsonValue.ofBool(false);
+    }
+
+    private int hexVal(byte b) {
+        if (b >= '0' && b <= '9') return b - '0';
+        if (b >= 'a' && b <= 'f') return 10 + (b - 'a');
+        if (b >= 'A' && b <= 'F') return 10 + (b - 'A');
+        return -1;
+    }
+
+    private int parseHex4() {
+        if (this.pos + 4 > this.len) {
+            throw this.err("incomplete \\uXXXX escape");
+        }
+        int cp = 0;
+        for (int i = 0; i < 4; i++) {
+            int d = this.hexVal(this.src.byteAt(this.pos + i));
+            if (d < 0) {
+                throw this.err("invalid hex digit in \\uXXXX escape");
+            }
+            cp = cp * 16 + d;
+        }
+        this.pos = this.pos + 4;
+        return cp;
+    }
+
+    private void appendUtf8(ByteBuffer buf, int cp) {
+        if (cp <= 127) {
+            buf.appendByte((byte) cp);
+        } else if (cp <= 2047) {
+            buf.appendByte((byte) (192 | (cp >> 6)));
+            buf.appendByte((byte) (128 | (cp & 63)));
+        } else if (cp <= 65535) {
+            buf.appendByte((byte) (224 | (cp >> 12)));
+            buf.appendByte((byte) (128 | ((cp >> 6) & 63)));
+            buf.appendByte((byte) (128 | (cp & 63)));
+        } else {
+            buf.appendByte((byte) (240 | (cp >> 18)));
+            buf.appendByte((byte) (128 | ((cp >> 12) & 63)));
+            buf.appendByte((byte) (128 | ((cp >> 6) & 63)));
+            buf.appendByte((byte) (128 | (cp & 63)));
+        }
+    }
+
+    private String parseString() {
+        if (this.src.byteAt(this.pos) != '"') {
+            throw this.err("expected '\"'");
+        }
+        this.pos = this.pos + 1;
+        ByteBuffer buf = new ByteBuffer(32);
+        while (this.pos < this.len) {
+            byte c = this.src.byteAt(this.pos);
+            if (c == '"') {
+                this.pos = this.pos + 1;
+                return buf.toString();
+            }
+            if ((c & 255) < 32) {
+                throw this.err("unescaped control character in string");
+            }
+            if (c == '\\') {
+                this.pos = this.pos + 1;
+                if (this.pos >= this.len) {
+                    throw this.err("unterminated escape sequence");
+                }
+                byte esc = this.src.byteAt(this.pos);
+                this.pos = this.pos + 1;
+                if (esc == '"') buf.appendByte('"');
+                else if (esc == '\\') buf.appendByte('\\');
+                else if (esc == '/') buf.appendByte('/');
+                else if (esc == 'b') buf.appendByte((byte) 8);
+                else if (esc == 'f') buf.appendByte((byte) 12);
+                else if (esc == 'n') buf.appendByte('\n');
+                else if (esc == 'r') buf.appendByte('\r');
+                else if (esc == 't') buf.appendByte('\t');
+                else if (esc == 'u') {
+                    int cp = this.parseHex4();
+                    if (cp >= 55296 && cp <= 56319 &&
+                        this.pos + 2 <= this.len &&
+                        this.src.byteAt(this.pos) == '\\' &&
+                        this.src.byteAt(this.pos + 1) == 'u') {
+                        int saved = this.pos;
+                        this.pos = this.pos + 2;
+                        int low = this.parseHex4();
+                        if (low >= 56320 && low <= 57343) {
+                            cp = 65536 + (((cp - 55296) << 10) | (low - 56320));
+                        } else {
+                            this.pos = saved;
+                        }
+                    }
+                    this.appendUtf8(buf, cp);
+                } else {
+                    throw this.err("invalid escape sequence");
+                }
+            } else {
+                buf.appendByte(c);
+                this.pos = this.pos + 1;
+            }
+        }
+        throw this.err("unterminated string");
+    }
+
+    private JsonValue parseNumber() {
+        int start = this.pos;
+        if (this.src.byteAt(this.pos) == '-') {
+            this.pos = this.pos + 1;
+        }
+        if (this.pos >= this.len) {
+            throw this.err("invalid number");
+        }
+        byte first = this.src.byteAt(this.pos);
+        if (first == '0') {
+            this.pos = this.pos + 1;
+        } else if (first >= '1' && first <= '9') {
+            this.pos = this.pos + 1;
+            while (this.pos < this.len && this.src.byteAt(this.pos) >= '0' && this.src.byteAt(this.pos) <= '9') {
+                this.pos = this.pos + 1;
+            }
+        } else {
+            throw this.err("invalid number");
+        }
+        if (this.pos < this.len && this.src.byteAt(this.pos) == '.') {
+            this.pos = this.pos + 1;
+            if (this.pos >= this.len || this.src.byteAt(this.pos) < '0' || this.src.byteAt(this.pos) > '9') {
+                throw this.err("expected digit after decimal point");
+            }
+            while (this.pos < this.len && this.src.byteAt(this.pos) >= '0' && this.src.byteAt(this.pos) <= '9') {
+                this.pos = this.pos + 1;
+            }
+        }
+        if (this.pos < this.len && (this.src.byteAt(this.pos) == 'e' || this.src.byteAt(this.pos) == 'E')) {
+            this.pos = this.pos + 1;
+            if (this.pos < this.len && (this.src.byteAt(this.pos) == '+' || this.src.byteAt(this.pos) == '-')) {
+                this.pos = this.pos + 1;
+            }
+            if (this.pos >= this.len || this.src.byteAt(this.pos) < '0' || this.src.byteAt(this.pos) > '9') {
+                throw this.err("expected digit in exponent");
+            }
+            while (this.pos < this.len && this.src.byteAt(this.pos) >= '0' && this.src.byteAt(this.pos) <= '9') {
+                this.pos = this.pos + 1;
+            }
+        }
+        String raw = this.src.substring(start, this.pos);
+        return JsonValue.ofNumber(raw.toDouble());
+    }
+
+    private JsonValue parseArray(int depth) {
+        this.pos = this.pos + 1; /* '[' */
+        JsonValue arr = JsonValue.array();
+        this.skipWs();
+        if (this.pos < this.len && this.src.byteAt(this.pos) == ']') {
+            this.pos = this.pos + 1;
+            return arr;
+        }
+        while (true) {
+            arr.add(this.parseValue(depth));
+            this.skipWs();
+            if (this.pos >= this.len) {
+                throw this.err("unterminated array");
+            }
+            byte c = this.src.byteAt(this.pos);
+            if (c == ']') {
+                this.pos = this.pos + 1;
+                return arr;
+            }
+            if (c != ',') {
+                throw this.err("expected ',' or ']' in array");
+            }
+            this.pos = this.pos + 1;
+        }
+    }
+
+    private JsonValue parseObject(int depth) {
+        this.pos = this.pos + 1; /* '{' */
+        JsonValue obj = JsonValue.object();
+        this.skipWs();
+        if (this.pos < this.len && this.src.byteAt(this.pos) == '}') {
+            this.pos = this.pos + 1;
+            return obj;
+        }
+        while (true) {
+            this.skipWs();
+            if (this.pos >= this.len || this.src.byteAt(this.pos) != '"') {
+                throw this.err("expected string key in object");
+            }
+            String key = this.parseString();
+            this.skipWs();
+            if (this.pos >= this.len || this.src.byteAt(this.pos) != ':') {
+                throw this.err("expected ':' after object key");
+            }
+            this.pos = this.pos + 1;
+            JsonValue val = this.parseValue(depth);
+            obj.put(key, val);
+            this.skipWs();
+            if (this.pos >= this.len) {
+                throw this.err("unterminated object");
+            }
+            byte c = this.src.byteAt(this.pos);
+            if (c == '}') {
+                this.pos = this.pos + 1;
+                return obj;
+            }
+            if (c != ',') {
+                throw this.err("expected ',' or '}' in object");
+            }
+            this.pos = this.pos + 1;
+        }
+    }
+}
+
+/**
+ * Static JSON parser and serializer (RFC 8259).
+ */
+public static class Json {
+    /** Parses a JSON string into a JsonValue tree. Throws IllegalArgumentException on syntax error. */
+    public static JsonValue parse(String input) {
+        if (input == null) {
+            throw new NullPointerException("Json.parse: input is null");
+        }
+        JsonParser p = new JsonParser(input);
+        return p.parseRoot();
+    }
+
+    /** Serializes a JsonValue into a compact JSON string. */
+    public static String stringify(JsonValue value) {
+        ByteBuffer buf = new ByteBuffer(64);
+        Json.writeValue(value, buf, 0, 0);
+        return buf.toString();
+    }
+
+    /** Serializes a JsonValue into a pretty-printed JSON string (2-space indent). */
+    public static String stringifyPretty(JsonValue value) {
+        return Json.stringifyPretty(value, 2);
+    }
+
+    /** Serializes a JsonValue into a pretty-printed JSON string with indentSpaces spaces per level. */
+    public static String stringifyPretty(JsonValue value, int indentSpaces) {
+        if (indentSpaces < 0) {
+            indentSpaces = 0;
+        }
+        ByteBuffer buf = new ByteBuffer(128);
+        Json.writeValue(value, buf, indentSpaces, 0);
+        return buf.toString();
+    }
+
+    private static void writeIndent(ByteBuffer buf, int indentSpaces, int depth) {
+        int total = indentSpaces * depth;
+        for (int i = 0; i < total; i++) {
+            buf.appendByte(' ');
+        }
+    }
+
+    private static void writeEscapedString(String s, ByteBuffer buf) {
+        buf.appendByte('"');
+        int n = s.length();
+        String hex = "0123456789abcdef";
+        for (int i = 0; i < n; i++) {
+            byte b = s.byteAt(i);
+            int u = b & 255;
+            if (b == '"') {
+                buf.appendString("\\\"");
+            } else if (b == '\\') {
+                buf.appendString("\\\\");
+            } else if (u == 8) {
+                buf.appendString("\\b");
+            } else if (u == 12) {
+                buf.appendString("\\f");
+            } else if (b == '\n') {
+                buf.appendString("\\n");
+            } else if (b == '\r') {
+                buf.appendString("\\r");
+            } else if (b == '\t') {
+                buf.appendString("\\t");
+            } else if (u < 32) {
+                buf.appendString("\\u00");
+                buf.appendByte(hex.byteAt((u >> 4) & 15));
+                buf.appendByte(hex.byteAt(u & 15));
+            } else {
+                buf.appendByte(b);
+            }
+        }
+        buf.appendByte('"');
+    }
+
+    private static void writeNumber(double d, ByteBuffer buf) {
+        if (d >= -9007199254740992.0 && d <= 9007199254740992.0) {
+            long asL = (long) d;
+            if ((double) asL == d) {
+                buf.appendString(String.fromLong(asL));
+                return;
+            }
+        }
+        buf.appendString(String.fromDouble(d));
+    }
+
+    private static void writeValue(JsonValue val, ByteBuffer buf, int indentSpaces, int depth) {
+        if (val == null || val.isNull()) {
+            buf.appendString("null");
+            return;
+        }
+        if (val.isBool()) {
+            if (val.asBool()) buf.appendString("true");
+            else buf.appendString("false");
+            return;
+        }
+        if (val.isNumber()) {
+            Json.writeNumber(val.asNumber(), buf);
+            return;
+        }
+        if (val.isString()) {
+            Json.writeEscapedString(val.asString(), buf);
+            return;
+        }
+        if (val.isArray()) {
+            ArrayList<JsonValue> arr = val.asArray();
+            int n = arr.size();
+            if (n == 0) {
+                buf.appendString("[]");
+                return;
+            }
+            buf.appendByte('[');
+            for (int i = 0; i < n; i++) {
+                if (i > 0) buf.appendByte(',');
+                if (indentSpaces > 0) {
+                    buf.appendByte('\n');
+                    Json.writeIndent(buf, indentSpaces, depth + 1);
+                }
+                Json.writeValue(arr.get(i), buf, indentSpaces, depth + 1);
+            }
+            if (indentSpaces > 0) {
+                buf.appendByte('\n');
+                Json.writeIndent(buf, indentSpaces, depth);
+            }
+            buf.appendByte(']');
+            return;
+        }
+        if (val.isObject()) {
+            HashMap<String, JsonValue> obj = val.asObject();
+            int n = obj.size();
+            if (n == 0) {
+                buf.appendString("{}");
+                return;
+            }
+            buf.appendByte('{');
+            int i = 0;
+            for (MapEntry<String, JsonValue> entry : obj.entrySet()) {
+                if (i > 0) buf.appendByte(',');
+                if (indentSpaces > 0) {
+                    buf.appendByte('\n');
+                    Json.writeIndent(buf, indentSpaces, depth + 1);
+                }
+                Json.writeEscapedString(entry.getKey(), buf);
+                if (indentSpaces > 0) {
+                    buf.appendString(": ");
+                } else {
+                    buf.appendByte(':');
+                }
+                Json.writeValue(entry.getValue(), buf, indentSpaces, depth + 1);
+                i = i + 1;
+            }
+            if (indentSpaces > 0) {
+                buf.appendByte('\n');
+                Json.writeIndent(buf, indentSpaces, depth);
+            }
+            buf.appendByte('}');
+        }
+    }
+}

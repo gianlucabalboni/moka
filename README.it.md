@@ -3,7 +3,7 @@
   <h1>Moka</h1>
   <p><strong>Scrivi in Java. Distribuisci in C11.</strong></p>
   <p>
-    <a href="https://github.com/gianlucabalboni/moka/releases"><img src="https://img.shields.io/badge/version-0.1.2-blue.svg" alt="Version 0.1.2" /></a>
+    <a href="https://github.com/gianlucabalboni/moka/releases"><img src="https://img.shields.io/badge/version-0.1.3-blue.svg" alt="Version 0.1.3" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/target-C11-orange.svg" alt="Target C11" />
     <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg" alt="Platforms" />

@@ -33,3 +33,9 @@ public class NullPointerException extends Exception {
         super(message);
     }
 }
+
+public class SocketException extends Exception {
+    public SocketException(String message) {
+        super(message);
+    }
+}

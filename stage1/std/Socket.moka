@@ -1,0 +1,323 @@
+import std/Exceptions;
+
+/**
+ * Represents a UDP datagram received via Socket.recvFrom(int maxBytes).
+ */
+public class SocketPacket {
+    public byte[] data;
+    public String host;
+    public int port;
+
+    public SocketPacket(byte[] data, String host, int port) {
+        this.data = data;
+        this.host = host;
+        this.port = port;
+    }
+
+    public String text() {
+        return new String(this.data);
+    }
+}
+
+/**
+ * Python-style network socket supporting TCP (SOCK_STREAM) and UDP (SOCK_DGRAM)
+ * over IPv4 (AF_INET) and IPv6 (AF_INET6).
+ *
+ * Call close() explicitly (e.g. in a try/finally block) when done, as Moka's GC
+ * does not run finalizers.
+ */
+public class Socket {
+    private long fd;
+    private int family;
+    private int sockType;
+    private String peerHost;
+    private int peerPort;
+
+    private static native long rt_sock_create(int af, int ty);
+    private static native void rt_sock_close(long fd);
+    private static native boolean rt_sock_shutdown(long fd, int how);
+    private static native boolean rt_sock_bind(long fd, byte[] host, int port, int af);
+    private static native boolean rt_sock_listen(long fd, int backlog);
+    private static native long rt_sock_accept_fd(long fd);
+    private static native boolean rt_sock_connect(long fd, byte[] host, int port, int af);
+    private static native int rt_sock_send(long fd, byte[] data, int off, int len);
+    private static native byte[] rt_sock_recv(long fd, int maxBytes);
+    private static native int rt_sock_sendto(long fd, byte[] data, int off, int len, byte[] host, int port, int af);
+    private static native byte[] rt_sock_recvfrom(long fd, int maxBytes);
+    private static native boolean rt_sock_setsockopt(long fd, int level, int optname, int val);
+    private static native boolean rt_sock_set_timeout_ms(long fd, int ms);
+    private static native boolean rt_sock_set_blocking(long fd, boolean blocking);
+    private static native int rt_sock_local_port(long fd);
+    private static native byte[] rt_sock_last_error_bytes();
+    private static native byte[] rt_sock_last_peer_host_bytes();
+    private static native int rt_sock_last_peer_port();
+    private static native byte[] rt_sock_gethostbyname_bytes(byte[] host);
+    private static native byte[] rt_sock_gethostname_bytes();
+
+    public static int AF_INET()     { return 0; }
+    public static int AF_INET6()    { return 1; }
+    public static int SOCK_STREAM() { return 0; }
+    public static int SOCK_DGRAM()  { return 1; }
+    public static int SOL_SOCKET()  { return 0; }
+    public static int SO_REUSEADDR(){ return 0; }
+    public static int SHUT_RD()     { return 0; }
+    public static int SHUT_WR()     { return 1; }
+    public static int SHUT_RDWR()   { return 2; }
+
+    /** Creates an IPv4 TCP socket (equivalent to Python's socket.socket()). */
+    public Socket() {
+        this.family = Socket.AF_INET();
+        this.sockType = Socket.SOCK_STREAM();
+        this.peerHost = "";
+        this.peerPort = 0;
+        this.fd = Socket.rt_sock_create(this.family, this.sockType);
+        if (this.fd < 0L) {
+            throw new SocketException(Socket.lastError());
+        }
+    }
+
+    /** Creates a socket with explicit address family and socket type. */
+    public Socket(int family, int sockType) {
+        this.family = family;
+        this.sockType = sockType;
+        this.peerHost = "";
+        this.peerPort = 0;
+        this.fd = Socket.rt_sock_create(family, sockType);
+        if (this.fd < 0L) {
+            throw new SocketException(Socket.lastError());
+        }
+    }
+
+    private Socket(long existingFd, int family, int sockType, String peerHost, int peerPort) {
+        this.fd = existingFd;
+        this.family = family;
+        this.sockType = sockType;
+        this.peerHost = peerHost;
+        this.peerPort = peerPort;
+    }
+
+    private static String lastError() {
+        return new String(Socket.rt_sock_last_error_bytes());
+    }
+
+    private void ensureOpen() {
+        if (this.fd < 0L) {
+            throw new SocketException("socket is closed");
+        }
+    }
+
+    public boolean isClosed() {
+        return this.fd < 0L;
+    }
+
+    public void bind(String host, int port) {
+        this.ensureOpen();
+        byte[] hb = null;
+        if (host != null && host.length() > 0) {
+            hb = host.bytes();
+        }
+        if (!Socket.rt_sock_bind(this.fd, hb, port, this.family)) {
+            throw new SocketException(Socket.lastError());
+        }
+    }
+
+    public void listen() {
+        this.listen(128);
+    }
+
+    public void listen(int backlog) {
+        this.ensureOpen();
+        if (!Socket.rt_sock_listen(this.fd, backlog)) {
+            throw new SocketException(Socket.lastError());
+        }
+    }
+
+    public Socket accept() {
+        this.ensureOpen();
+        long clientFd = Socket.rt_sock_accept_fd(this.fd);
+        if (clientFd < 0L) {
+            throw new SocketException(Socket.lastError());
+        }
+        String ph = new String(Socket.rt_sock_last_peer_host_bytes());
+        int pp = Socket.rt_sock_last_peer_port();
+        return new Socket(clientFd, this.family, this.sockType, ph, pp);
+    }
+
+    public void connect(String host, int port) {
+        this.ensureOpen();
+        if (host == null || host.length() == 0) {
+            throw new IllegalArgumentException("Socket.connect: host is empty");
+        }
+        if (!Socket.rt_sock_connect(this.fd, host.bytes(), port, this.family)) {
+            throw new SocketException(Socket.lastError());
+        }
+        this.peerHost = host;
+        this.peerPort = port;
+    }
+
+    public int send(byte[] data) {
+        this.ensureOpen();
+        if (data == null) {
+            throw new NullPointerException("Socket.send: data is null");
+        }
+        int n = Socket.rt_sock_send(this.fd, data, 0, data.length);
+        if (n < 0) {
+            throw new SocketException(Socket.lastError());
+        }
+        return n;
+    }
+
+    public int send(String text) {
+        if (text == null) {
+            throw new NullPointerException("Socket.send: text is null");
+        }
+        return this.send(text.bytes());
+    }
+
+    public void sendAll(byte[] data) {
+        this.ensureOpen();
+        if (data == null) {
+            throw new NullPointerException("Socket.sendAll: data is null");
+        }
+        int off = 0;
+        while (off < data.length) {
+            int n = Socket.rt_sock_send(this.fd, data, off, data.length - off);
+            if (n < 0) {
+                throw new SocketException(Socket.lastError());
+            }
+            if (n == 0) {
+                throw new SocketException("Socket.sendAll: connection closed while sending");
+            }
+            off = off + n;
+        }
+    }
+
+    public void sendAll(String text) {
+        if (text == null) {
+            throw new NullPointerException("Socket.sendAll: text is null");
+        }
+        this.sendAll(text.bytes());
+    }
+
+    public byte[] recv(int maxBytes) {
+        this.ensureOpen();
+        byte[] res = Socket.rt_sock_recv(this.fd, maxBytes);
+        if (res == null) {
+            throw new SocketException(Socket.lastError());
+        }
+        return res;
+    }
+
+    public String recvText(int maxBytes) {
+        return new String(this.recv(maxBytes));
+    }
+
+    public int sendTo(byte[] data, String host, int port) {
+        this.ensureOpen();
+        if (data == null || host == null) {
+            throw new NullPointerException("Socket.sendTo: null argument");
+        }
+        int n = Socket.rt_sock_sendto(this.fd, data, 0, data.length, host.bytes(), port, this.family);
+        if (n < 0) {
+            throw new SocketException(Socket.lastError());
+        }
+        return n;
+    }
+
+    public int sendTo(String text, String host, int port) {
+        if (text == null) {
+            throw new NullPointerException("Socket.sendTo: text is null");
+        }
+        return this.sendTo(text.bytes(), host, port);
+    }
+
+    public SocketPacket recvFrom(int maxBytes) {
+        this.ensureOpen();
+        byte[] data = Socket.rt_sock_recvfrom(this.fd, maxBytes);
+        if (data == null) {
+            throw new SocketException(Socket.lastError());
+        }
+        String ph = new String(Socket.rt_sock_last_peer_host_bytes());
+        int pp = Socket.rt_sock_last_peer_port();
+        return new SocketPacket(data, ph, pp);
+    }
+
+    public void setsockopt(int level, int optname, int value) {
+        this.ensureOpen();
+        if (!Socket.rt_sock_setsockopt(this.fd, level, optname, value)) {
+            throw new SocketException(Socket.lastError());
+        }
+    }
+
+    public void setReuseAddr(boolean on) {
+        if (on) {
+            this.setsockopt(Socket.SOL_SOCKET(), Socket.SO_REUSEADDR(), 1);
+        } else {
+            this.setsockopt(Socket.SOL_SOCKET(), Socket.SO_REUSEADDR(), 0);
+        }
+    }
+
+    public void setTimeout(double seconds) {
+        this.ensureOpen();
+        if (seconds < 0.0) {
+            throw new IllegalArgumentException("Socket.setTimeout: negative timeout");
+        }
+        int ms = (int) (seconds * 1000.0);
+        if (!Socket.rt_sock_set_timeout_ms(this.fd, ms)) {
+            throw new SocketException(Socket.lastError());
+        }
+    }
+
+    public void setBlocking(boolean blocking) {
+        this.ensureOpen();
+        if (!Socket.rt_sock_set_blocking(this.fd, blocking)) {
+            throw new SocketException(Socket.lastError());
+        }
+    }
+
+    public void shutdown(int how) {
+        this.ensureOpen();
+        if (!Socket.rt_sock_shutdown(this.fd, how)) {
+            throw new SocketException(Socket.lastError());
+        }
+    }
+
+    public void close() {
+        if (this.fd >= 0L) {
+            Socket.rt_sock_close(this.fd);
+            this.fd = -1L;
+        }
+    }
+
+    public int getLocalPort() {
+        this.ensureOpen();
+        return Socket.rt_sock_local_port(this.fd);
+    }
+
+    public String getPeerHost() {
+        return this.peerHost;
+    }
+
+    public int getPeerPort() {
+        return this.peerPort;
+    }
+
+    public static String getHostByName(String hostname) {
+        if (hostname == null || hostname.length() == 0) {
+            throw new IllegalArgumentException("Socket.getHostByName: empty hostname");
+        }
+        byte[] res = Socket.rt_sock_gethostbyname_bytes(hostname.bytes());
+        if (res == null) {
+            throw new SocketException(Socket.lastError());
+        }
+        return new String(res);
+    }
+
+    public static String getHostName() {
+        byte[] res = Socket.rt_sock_gethostname_bytes();
+        if (res == null) {
+            throw new SocketException(Socket.lastError());
+        }
+        return new String(res);
+    }
+}

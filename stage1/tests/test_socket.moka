@@ -1,0 +1,113 @@
+import std/Socket;
+import std/Thread;
+import std/Runnable;
+
+class EchoServer implements Runnable {
+    private Socket srv;
+    public boolean ok;
+
+    public EchoServer(Socket srv) {
+        this.srv = srv;
+        this.ok = false;
+    }
+
+    public void run() {
+        Socket client = this.srv.accept();
+        try {
+            String req = client.recvText(1024);
+            client.sendAll("pong:" + req);
+            if (client.getPeerHost().equals("127.0.0.1") && client.getPeerPort() > 0) {
+                this.ok = true;
+            }
+        } finally {
+            client.close();
+        }
+    }
+}
+
+// 1. DNS helpers
+String ip = Socket.getHostByName("127.0.0.1");
+if (!ip.equals("127.0.0.1")) {
+    Console.eprintln("getHostByName failed: " + ip);
+    return 1;
+}
+String hn = Socket.getHostName();
+if (hn.length() == 0) {
+    Console.eprintln("getHostName failed");
+    return 1;
+}
+
+// 2. TCP client/server echo over loopback with ephemeral port
+Socket srv = new Socket();
+srv.setReuseAddr(true);
+srv.bind("127.0.0.1", 0);
+srv.listen(8);
+int port = srv.getLocalPort();
+if (port <= 0) {
+    Console.eprintln("getLocalPort failed");
+    srv.close();
+    return 1;
+}
+
+EchoServer serverTask = new EchoServer(srv);
+Thread serverThread = new Thread(serverTask);
+serverThread.start();
+
+Socket cli = new Socket();
+try {
+    cli.connect("127.0.0.1", port);
+    cli.sendAll("ping");
+    String reply = cli.recvText(1024);
+    if (!reply.equals("pong:ping")) {
+        Console.eprintln("TCP echo mismatch: " + reply);
+        return 1;
+    }
+    byte[] eof = cli.recv(64);
+    if (eof.length != 0) {
+        Console.eprintln("expected EOF after server close");
+        return 1;
+    }
+} finally {
+    cli.close();
+    serverThread.join();
+    srv.close();
+}
+
+if (!serverTask.ok || !cli.isClosed() || !srv.isClosed()) {
+    Console.eprintln("TCP server/close state failed");
+    return 1;
+}
+
+// 3. UDP datagram sendTo / recvFrom
+Socket udpSrv = new Socket(Socket.AF_INET(), Socket.SOCK_DGRAM());
+Socket udpCli = new Socket(Socket.AF_INET(), Socket.SOCK_DGRAM());
+try {
+    udpSrv.bind("127.0.0.1", 0);
+    int udpPort = udpSrv.getLocalPort();
+    udpSrv.setTimeout(1.0);
+
+    udpCli.sendTo("hello-udp", "127.0.0.1", udpPort);
+    SocketPacket pkt = udpSrv.recvFrom(1024);
+    if (!pkt.text().equals("hello-udp") || !pkt.host.equals("127.0.0.1") || pkt.port <= 0) {
+        Console.eprintln("UDP recvFrom failed");
+        return 1;
+    }
+
+    // 4. Timeout triggers SocketException
+    boolean timedOut = false;
+    udpSrv.setTimeout(0.05);
+    try {
+        udpSrv.recvFrom(64);
+    } catch (SocketException e) {
+        timedOut = true;
+    }
+    if (!timedOut) {
+        Console.eprintln("UDP timeout did not throw SocketException");
+        return 1;
+    }
+} finally {
+    udpCli.close();
+    udpSrv.close();
+}
+
+Console.println("All Stage 1 Socket tests passed!");

@@ -26,7 +26,18 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
+#else
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/types.h>
+#include <unistd.h>
 #endif
 
 /* =========================================================================
@@ -1283,6 +1294,524 @@ static inline double rt_math_random(void) {
     pthread_mutex_unlock(&rng_mtx);
     uint64_t r = x * 0x2545F4914F6CDD1DULL;
     return (double)(r >> 11) * (1.0 / 9007199254740992.0);
+}
+
+/* =========================================================================
+ * Network Sockets (POSIX & Winsock2)
+ * ========================================================================= */
+
+static _Thread_local char rt_sock_err_buf[256] = {0};
+static _Thread_local char rt_sock_peer_host_buf[128] = {0};
+static _Thread_local int32_t rt_sock_peer_port_val = 0;
+
+static inline void rt_sock_set_err_msg(const char *msg) {
+    if (!msg) msg = "unknown socket error";
+    snprintf(rt_sock_err_buf, sizeof(rt_sock_err_buf), "%s", msg);
+}
+
+static inline void rt_sock_capture_errno(const char *prefix) {
+#ifdef _WIN32
+    int code = WSAGetLastError();
+    snprintf(rt_sock_err_buf, sizeof(rt_sock_err_buf), "%s (WSA error %d)", prefix, code);
+#else
+    int code = errno;
+    snprintf(rt_sock_err_buf, sizeof(rt_sock_err_buf), "%s: %s", prefix, strerror(code));
+#endif
+}
+
+static inline RtArray *rt_sock_last_error_bytes(void) {
+    return rt_byte_array_from_literal(rt_sock_err_buf, (int32_t)strlen(rt_sock_err_buf));
+}
+
+static inline RtArray *rt_sock_last_peer_host_bytes(void) {
+    return rt_byte_array_from_literal(rt_sock_peer_host_buf, (int32_t)strlen(rt_sock_peer_host_buf));
+}
+
+static inline int32_t rt_sock_last_peer_port(void) {
+    return rt_sock_peer_port_val;
+}
+
+static inline void rt_sock_ensure_init(void) {
+#ifdef _WIN32
+    static atomic_int wsa_inited = 0;
+    if (atomic_load(&wsa_inited) == 0) {
+        static pthread_mutex_t wsa_mtx = PTHREAD_MUTEX_INITIALIZER;
+        pthread_mutex_lock(&wsa_mtx);
+        if (atomic_load(&wsa_inited) == 0) {
+            WSADATA wsa;
+            (void)WSAStartup(MAKEWORD(2, 2), &wsa);
+            atomic_store(&wsa_inited, 1);
+        }
+        pthread_mutex_unlock(&wsa_mtx);
+    }
+#endif
+}
+
+static inline int rt_sock_map_af(int32_t af) {
+    return (af == 1) ? AF_INET6 : AF_INET;
+}
+
+static inline int rt_sock_map_type(int32_t ty) {
+    return (ty == 1) ? SOCK_DGRAM : SOCK_STREAM;
+}
+
+static inline void rt_sock_extract_addr(const struct sockaddr *sa, char *host_out, size_t host_cap, int32_t *port_out) {
+    if (host_cap > 0) host_out[0] = '\0';
+    *port_out = 0;
+    if (!sa) return;
+    if (sa->sa_family == AF_INET) {
+        const struct sockaddr_in *sin = (const struct sockaddr_in *)sa;
+        inet_ntop(AF_INET, &sin->sin_addr, host_out, (socklen_t)host_cap);
+        *port_out = (int32_t)ntohs(sin->sin_port);
+    } else if (sa->sa_family == AF_INET6) {
+        const struct sockaddr_in6 *sin6 = (const struct sockaddr_in6 *)sa;
+        inet_ntop(AF_INET6, &sin6->sin6_addr, host_out, (socklen_t)host_cap);
+        *port_out = (int32_t)ntohs(sin6->sin6_port);
+    }
+}
+
+static inline int64_t rt_sock_create(int32_t af, int32_t ty) {
+    rt_sock_ensure_init();
+    int caf = rt_sock_map_af(af);
+    int cty = rt_sock_map_type(ty);
+#ifdef _WIN32
+    SOCKET s = socket(caf, cty, 0);
+    if (s == INVALID_SOCKET) {
+        rt_sock_capture_errno("socket");
+        return -1;
+    }
+    return (int64_t)(uintptr_t)s;
+#else
+    int fd = socket(caf, cty, 0);
+    if (fd < 0) {
+        rt_sock_capture_errno("socket");
+        return -1;
+    }
+#ifdef __APPLE__
+    int yes = 1;
+    (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, (socklen_t)sizeof(yes));
+#endif
+    return (int64_t)fd;
+#endif
+}
+
+static inline void rt_sock_close(int64_t fd) {
+    if (fd < 0) return;
+#ifdef _WIN32
+    closesocket((SOCKET)(uintptr_t)fd);
+#else
+    close((int)fd);
+#endif
+}
+
+static inline bool rt_sock_shutdown(int64_t fd, int32_t how) {
+    if (fd < 0) {
+        rt_sock_set_err_msg("socket is closed");
+        return false;
+    }
+#ifdef _WIN32
+    int chow = (how == 0) ? SD_RECEIVE : (how == 1 ? SD_SEND : SD_BOTH);
+    if (shutdown((SOCKET)(uintptr_t)fd, chow) != 0) {
+        rt_sock_capture_errno("shutdown");
+        return false;
+    }
+#else
+    int chow = (how == 0) ? SHUT_RD : (how == 1 ? SHUT_WR : SHUT_RDWR);
+    if (shutdown((int)fd, chow) != 0) {
+        rt_sock_capture_errno("shutdown");
+        return false;
+    }
+#endif
+    return true;
+}
+
+static inline bool rt_sock_resolve_addr(RtArray *host_bytes, int32_t port, int32_t af, bool passive,
+                                        struct sockaddr_storage *out_ss, socklen_t *out_len) {
+    char *host = NULL;
+    if (host_bytes && host_bytes->length > 0) {
+        host = rt_bytes_to_cstr(host_bytes);
+    }
+    char port_str[16];
+    snprintf(port_str, sizeof(port_str), "%d", (int)port);
+
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = rt_sock_map_af(af);
+    hints.ai_socktype = 0;
+    if (passive && !host) {
+        hints.ai_flags = AI_PASSIVE;
+    }
+
+    struct addrinfo *res = NULL;
+    rt_gc_enter_blocking();
+    int rc = getaddrinfo(host, port_str, &hints, &res);
+    rt_gc_leave_blocking();
+    if (host) free(host);
+
+    if (rc != 0 || !res) {
+        snprintf(rt_sock_err_buf, sizeof(rt_sock_err_buf), "getaddrinfo: %s", gai_strerror(rc));
+        return false;
+    }
+    memset(out_ss, 0, sizeof(*out_ss));
+    memcpy(out_ss, res->ai_addr, (size_t)res->ai_addrlen);
+    *out_len = (socklen_t)res->ai_addrlen;
+    freeaddrinfo(res);
+    return true;
+}
+
+static inline bool rt_sock_bind(int64_t fd, RtArray *host_bytes, int32_t port, int32_t af) {
+    if (fd < 0) {
+        rt_sock_set_err_msg("socket is closed");
+        return false;
+    }
+    struct sockaddr_storage ss;
+    socklen_t slen = 0;
+    if (!rt_sock_resolve_addr(host_bytes, port, af, true, &ss, &slen)) {
+        return false;
+    }
+#ifdef _WIN32
+    if (bind((SOCKET)(uintptr_t)fd, (const struct sockaddr *)&ss, (int)slen) != 0) {
+        rt_sock_capture_errno("bind");
+        return false;
+    }
+#else
+    if (bind((int)fd, (const struct sockaddr *)&ss, slen) != 0) {
+        rt_sock_capture_errno("bind");
+        return false;
+    }
+#endif
+    return true;
+}
+
+static inline bool rt_sock_listen(int64_t fd, int32_t backlog) {
+    if (fd < 0) {
+        rt_sock_set_err_msg("socket is closed");
+        return false;
+    }
+    if (backlog <= 0) backlog = 128;
+#ifdef _WIN32
+    if (listen((SOCKET)(uintptr_t)fd, (int)backlog) != 0) {
+        rt_sock_capture_errno("listen");
+        return false;
+    }
+#else
+    if (listen((int)fd, (int)backlog) != 0) {
+        rt_sock_capture_errno("listen");
+        return false;
+    }
+#endif
+    return true;
+}
+
+static inline int64_t rt_sock_accept_fd(int64_t fd) {
+    if (fd < 0) {
+        rt_sock_set_err_msg("socket is closed");
+        return -1;
+    }
+    struct sockaddr_storage ss;
+    socklen_t slen = (socklen_t)sizeof(ss);
+    memset(&ss, 0, sizeof(ss));
+    rt_gc_enter_blocking();
+#ifdef _WIN32
+    int wlen = (int)slen;
+    SOCKET c = accept((SOCKET)(uintptr_t)fd, (struct sockaddr *)&ss, &wlen);
+    rt_gc_leave_blocking();
+    if (c == INVALID_SOCKET) {
+        rt_sock_capture_errno("accept");
+        return -1;
+    }
+    rt_sock_extract_addr((const struct sockaddr *)&ss, rt_sock_peer_host_buf,
+                         sizeof(rt_sock_peer_host_buf), &rt_sock_peer_port_val);
+    return (int64_t)(uintptr_t)c;
+#else
+    int c = accept((int)fd, (struct sockaddr *)&ss, &slen);
+    rt_gc_leave_blocking();
+    if (c < 0) {
+        rt_sock_capture_errno("accept");
+        return -1;
+    }
+#ifdef __APPLE__
+    int yes = 1;
+    (void)setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &yes, (socklen_t)sizeof(yes));
+#endif
+    rt_sock_extract_addr((const struct sockaddr *)&ss, rt_sock_peer_host_buf,
+                         sizeof(rt_sock_peer_host_buf), &rt_sock_peer_port_val);
+    return (int64_t)c;
+#endif
+}
+
+static inline bool rt_sock_connect(int64_t fd, RtArray *host_bytes, int32_t port, int32_t af) {
+    if (fd < 0) {
+        rt_sock_set_err_msg("socket is closed");
+        return false;
+    }
+    struct sockaddr_storage ss;
+    socklen_t slen = 0;
+    if (!rt_sock_resolve_addr(host_bytes, port, af, false, &ss, &slen)) {
+        return false;
+    }
+    rt_gc_enter_blocking();
+#ifdef _WIN32
+    int rc = connect((SOCKET)(uintptr_t)fd, (const struct sockaddr *)&ss, (int)slen);
+    rt_gc_leave_blocking();
+    if (rc != 0) {
+        rt_sock_capture_errno("connect");
+        return false;
+    }
+#else
+    int rc = connect((int)fd, (const struct sockaddr *)&ss, slen);
+    rt_gc_leave_blocking();
+    if (rc != 0) {
+        rt_sock_capture_errno("connect");
+        return false;
+    }
+#endif
+    return true;
+}
+
+static inline int32_t rt_sock_send(int64_t fd, RtArray *bytes, int32_t off, int32_t len) {
+    if (fd < 0) {
+        rt_sock_set_err_msg("socket is closed");
+        return -1;
+    }
+    if (!bytes || off < 0 || len < 0 || off + len > bytes->length) {
+        rt_sock_set_err_msg("invalid send buffer range");
+        return -1;
+    }
+    if (len == 0) return 0;
+    rt_gc_enter_blocking();
+#ifdef _WIN32
+    int n = send((SOCKET)(uintptr_t)fd, (const char *)(bytes->data + off), (int)len, 0);
+#elif defined(__linux__)
+    ssize_t n = send((int)fd, (const void *)(bytes->data + off), (size_t)len, MSG_NOSIGNAL);
+#else
+    ssize_t n = send((int)fd, (const void *)(bytes->data + off), (size_t)len, 0);
+#endif
+    rt_gc_leave_blocking();
+    if (n < 0) {
+        rt_sock_capture_errno("send");
+        return -1;
+    }
+    return (int32_t)n;
+}
+
+static inline RtArray *rt_sock_recv(int64_t fd, int32_t max_bytes) {
+    if (fd < 0) {
+        rt_sock_set_err_msg("socket is closed");
+        return NULL;
+    }
+    if (max_bytes <= 0) {
+        return rt_array_new(0, (int32_t)sizeof(uint8_t), false);
+    }
+    char *tmp = (char *)malloc((size_t)max_bytes);
+    if (!tmp) {
+        rt_sock_set_err_msg("out of memory");
+        return NULL;
+    }
+    rt_gc_enter_blocking();
+#ifdef _WIN32
+    int n = recv((SOCKET)(uintptr_t)fd, tmp, (int)max_bytes, 0);
+#else
+    ssize_t n = recv((int)fd, (void *)tmp, (size_t)max_bytes, 0);
+#endif
+    rt_gc_leave_blocking();
+    if (n < 0) {
+        rt_sock_capture_errno("recv");
+        free(tmp);
+        return NULL;
+    }
+    RtArray *arr = rt_byte_array_from_literal(tmp, (int32_t)n);
+    free(tmp);
+    return arr;
+}
+
+static inline int32_t rt_sock_sendto(int64_t fd, RtArray *bytes, int32_t off, int32_t len,
+                                     RtArray *host_bytes, int32_t port, int32_t af) {
+    if (fd < 0) {
+        rt_sock_set_err_msg("socket is closed");
+        return -1;
+    }
+    if (!bytes || off < 0 || len < 0 || off + len > bytes->length) {
+        rt_sock_set_err_msg("invalid sendTo buffer range");
+        return -1;
+    }
+    struct sockaddr_storage ss;
+    socklen_t slen = 0;
+    if (!rt_sock_resolve_addr(host_bytes, port, af, false, &ss, &slen)) {
+        return -1;
+    }
+    rt_gc_enter_blocking();
+#ifdef _WIN32
+    int n = sendto((SOCKET)(uintptr_t)fd, (const char *)(bytes->data + off), (int)len, 0,
+                   (const struct sockaddr *)&ss, (int)slen);
+#elif defined(__linux__)
+    ssize_t n = sendto((int)fd, (const void *)(bytes->data + off), (size_t)len, MSG_NOSIGNAL,
+                       (const struct sockaddr *)&ss, slen);
+#else
+    ssize_t n = sendto((int)fd, (const void *)(bytes->data + off), (size_t)len, 0,
+                       (const struct sockaddr *)&ss, slen);
+#endif
+    rt_gc_leave_blocking();
+    if (n < 0) {
+        rt_sock_capture_errno("sendto");
+        return -1;
+    }
+    return (int32_t)n;
+}
+
+static inline RtArray *rt_sock_recvfrom(int64_t fd, int32_t max_bytes) {
+    if (fd < 0) {
+        rt_sock_set_err_msg("socket is closed");
+        return NULL;
+    }
+    if (max_bytes <= 0) max_bytes = 1;
+    char *tmp = (char *)malloc((size_t)max_bytes);
+    if (!tmp) {
+        rt_sock_set_err_msg("out of memory");
+        return NULL;
+    }
+    struct sockaddr_storage ss;
+    socklen_t slen = (socklen_t)sizeof(ss);
+    memset(&ss, 0, sizeof(ss));
+    rt_gc_enter_blocking();
+#ifdef _WIN32
+    int wlen = (int)slen;
+    int n = recvfrom((SOCKET)(uintptr_t)fd, tmp, (int)max_bytes, 0, (struct sockaddr *)&ss, &wlen);
+#else
+    ssize_t n = recvfrom((int)fd, (void *)tmp, (size_t)max_bytes, 0, (struct sockaddr *)&ss, &slen);
+#endif
+    rt_gc_leave_blocking();
+    if (n < 0) {
+        rt_sock_capture_errno("recvfrom");
+        free(tmp);
+        return NULL;
+    }
+    rt_sock_extract_addr((const struct sockaddr *)&ss, rt_sock_peer_host_buf,
+                         sizeof(rt_sock_peer_host_buf), &rt_sock_peer_port_val);
+    RtArray *arr = rt_byte_array_from_literal(tmp, (int32_t)n);
+    free(tmp);
+    return arr;
+}
+
+static inline bool rt_sock_setsockopt(int64_t fd, int32_t level, int32_t optname, int32_t val) {
+    if (fd < 0) {
+        rt_sock_set_err_msg("socket is closed");
+        return false;
+    }
+    int clevel = (level == 0) ? SOL_SOCKET : (int)level;
+    int copt = (optname == 0) ? SO_REUSEADDR : (int)optname;
+#ifdef _WIN32
+    BOOL bval = val ? TRUE : FALSE;
+    if (setsockopt((SOCKET)(uintptr_t)fd, clevel, copt, (const char *)&bval, (int)sizeof(bval)) != 0) {
+        rt_sock_capture_errno("setsockopt");
+        return false;
+    }
+#else
+    int ival = (int)val;
+    if (setsockopt((int)fd, clevel, copt, &ival, (socklen_t)sizeof(ival)) != 0) {
+        rt_sock_capture_errno("setsockopt");
+        return false;
+    }
+#endif
+    return true;
+}
+
+static inline bool rt_sock_set_timeout_ms(int64_t fd, int32_t ms) {
+    if (fd < 0) {
+        rt_sock_set_err_msg("socket is closed");
+        return false;
+    }
+    if (ms < 0) ms = 0;
+#ifdef _WIN32
+    DWORD dms = (DWORD)ms;
+    if (setsockopt((SOCKET)(uintptr_t)fd, SOL_SOCKET, SO_RCVTIMEO, (const char *)&dms, (int)sizeof(dms)) != 0 ||
+        setsockopt((SOCKET)(uintptr_t)fd, SOL_SOCKET, SO_SNDTIMEO, (const char *)&dms, (int)sizeof(dms)) != 0) {
+        rt_sock_capture_errno("setsockopt(timeout)");
+        return false;
+    }
+#else
+    struct timeval tv;
+    tv.tv_sec = ms / 1000;
+    tv.tv_usec = (ms % 1000) * 1000;
+    if (setsockopt((int)fd, SOL_SOCKET, SO_RCVTIMEO, &tv, (socklen_t)sizeof(tv)) != 0 ||
+        setsockopt((int)fd, SOL_SOCKET, SO_SNDTIMEO, &tv, (socklen_t)sizeof(tv)) != 0) {
+        rt_sock_capture_errno("setsockopt(timeout)");
+        return false;
+    }
+#endif
+    return true;
+}
+
+static inline bool rt_sock_set_blocking(int64_t fd, bool blocking) {
+    if (fd < 0) {
+        rt_sock_set_err_msg("socket is closed");
+        return false;
+    }
+#ifdef _WIN32
+    u_long mode = blocking ? 0 : 1;
+    if (ioctlsocket((SOCKET)(uintptr_t)fd, FIONBIO, &mode) != 0) {
+        rt_sock_capture_errno("ioctlsocket");
+        return false;
+    }
+#else
+    int flags = fcntl((int)fd, F_GETFL, 0);
+    if (flags < 0) {
+        rt_sock_capture_errno("fcntl(F_GETFL)");
+        return false;
+    }
+    if (blocking) flags &= ~O_NONBLOCK;
+    else flags |= O_NONBLOCK;
+    if (fcntl((int)fd, F_SETFL, flags) != 0) {
+        rt_sock_capture_errno("fcntl(F_SETFL)");
+        return false;
+    }
+#endif
+    return true;
+}
+
+static inline int32_t rt_sock_local_port(int64_t fd) {
+    if (fd < 0) return -1;
+    struct sockaddr_storage ss;
+    socklen_t slen = (socklen_t)sizeof(ss);
+    memset(&ss, 0, sizeof(ss));
+#ifdef _WIN32
+    int wlen = (int)slen;
+    if (getsockname((SOCKET)(uintptr_t)fd, (struct sockaddr *)&ss, &wlen) != 0) return -1;
+#else
+    if (getsockname((int)fd, (struct sockaddr *)&ss, &slen) != 0) return -1;
+#endif
+    char tmp[128];
+    int32_t port = 0;
+    rt_sock_extract_addr((const struct sockaddr *)&ss, tmp, sizeof(tmp), &port);
+    return port;
+}
+
+static inline RtArray *rt_sock_gethostbyname_bytes(RtArray *host_bytes) {
+    rt_sock_ensure_init();
+    if (!host_bytes || host_bytes->length == 0) {
+        rt_sock_set_err_msg("empty hostname");
+        return NULL;
+    }
+    struct sockaddr_storage ss;
+    socklen_t slen = 0;
+    if (!rt_sock_resolve_addr(host_bytes, 0, 0, false, &ss, &slen)) {
+        return NULL;
+    }
+    char buf[128];
+    int32_t p = 0;
+    rt_sock_extract_addr((const struct sockaddr *)&ss, buf, sizeof(buf), &p);
+    return rt_byte_array_from_literal(buf, (int32_t)strlen(buf));
+}
+
+static inline RtArray *rt_sock_gethostname_bytes(void) {
+    rt_sock_ensure_init();
+    char buf[256];
+    if (gethostname(buf, sizeof(buf)) != 0) {
+        rt_sock_capture_errno("gethostname");
+        return NULL;
+    }
+    buf[sizeof(buf) - 1] = '\0';
+    return rt_byte_array_from_literal(buf, (int32_t)strlen(buf));
 }
 
 #endif /* MOKA_RUNTIME_H */

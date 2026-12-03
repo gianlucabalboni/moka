@@ -30,6 +30,8 @@ Queste classi sono incluse automaticamente in ogni compilazione (salvo l'uso di 
 - `static String[] args()`, `static int argc()`, `static String argv(int index)`
 - `static byte[] readFileBytes(String path)`
 - `static boolean writeFileBytes(String path, byte[] data)`
+- `static String readFile(String path)`
+- `static boolean writeFile(String path, String content)`
 - `static boolean removeFile(String path)`
 - `static int exec(String cmd)`
 - `static void exit(int code)`
@@ -72,6 +74,19 @@ Ispirate a `java.util`, con generici monomorfizzati senza boxing per i primitivi
 ### Confronto ed Eccezioni (`std/Comparable`, `std/Comparator`, `std/Exceptions`)
 - `Comparable<T>`, `Comparator<T>` (`NaturalOrder<T>`, `ReverseOrder<T>`, `IntComparator`, `LongComparator`, `DoubleComparator`, `FloatComparator`, `CharComparator`, `ByteComparator`, `BooleanComparator`, `StringComparator`, `StringIgnoreCaseComparator`)
 - Gerarchia eccezioni: `IndexOutOfBoundsException`, `NoSuchElementException`, `IllegalArgumentException`, `IllegalStateException`, `ConcurrentModificationException`, `NullPointerException`
+
+### JSON (`import std/Json;`)
+- `Json.parse(String input)` -> restituisce `JsonValue` (lancia `IllegalArgumentException` su errori di sintassi)
+- `Json.stringify(JsonValue value)`, `Json.stringifyPretty(JsonValue value[, int indentSpaces])`
+- `JsonValue`: `nullVal()`, `ofBool(boolean)`, `ofNumber(double)`, `ofInt(int)`, `ofString(String)`, `array()`, `object()`, `isNull()`/`isBool()`/`isNumber()`/`isString()`/`isArray()`/`isObject()`, `asBool()`/`asNumber()`/`asInt()`/`asLong()`/`asString()`/`asArray()`/`asObject()`, `get(int)`/`add(JsonValue)`/`has(String)`/`get(String)`/`put(String, JsonValue)`, `stringify()`, `stringifyPretty()`
+
+### Socket di Rete (`import std/Socket;`)
+Socket TCP/UDP in stile Python (IPv4 e IPv6, Linux/macOS/Windows):
+- `new Socket()` (TCP IPv4) oppure `new Socket(int family, int sockType)` (`AF_INET()`, `AF_INET6()`, `SOCK_STREAM()`, `SOCK_DGRAM()`)
+- TCP: `bind(host, port)`, `listen([backlog])`, `accept()`, `connect(host, port)`, `send(data|text)`, `sendAll(data|text)`, `recv(maxBytes)`, `recvText(maxBytes)`, `shutdown(how)`, `close()`
+- UDP: `sendTo(data|text, host, port)`, `recvFrom(maxBytes)` -> `SocketPacket` (`data`, `text()`, `host`, `port`)
+- Opzioni e DNS: `setReuseAddr(bool)`, `setTimeout(double seconds)`, `setBlocking(bool)`, `getLocalPort()`, `getPeerHost()`, `getPeerPort()`, `Socket.getHostByName(host)`, `Socket.getHostName()`
+- Lancia `SocketException` su errori di rete/OS. Chiama `close()` esplicitamente (il GC non ha finalizzatori).
 
 ### Ordinamento e Utilità per Array (`import std/Sorting;`)
 `public static class Sorting`:

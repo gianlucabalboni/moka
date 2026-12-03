@@ -42,6 +42,21 @@ public class Io {
         return Io.rt_write_file_bytes(path.bytes(), data);
     }
 
+    public static String readFile(String path) {
+        byte[] data = Io.readFileBytes(path);
+        if (data == null) {
+            return null;
+        }
+        return new String(data);
+    }
+
+    public static boolean writeFile(String path, String content) {
+        if (content == null) {
+            return false;
+        }
+        return Io.writeFileBytes(path, content.bytes());
+    }
+
     public static boolean removeFile(String path) {
         if (path == null) {
             return false;
