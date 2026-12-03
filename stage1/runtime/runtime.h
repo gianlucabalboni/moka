@@ -1,6 +1,11 @@
 #ifndef MOKA_RUNTIME_H
 #define MOKA_RUNTIME_H
 
+#ifdef __APPLE__
+#ifndef _DARWIN_C_SOURCE
+#define _DARWIN_C_SOURCE 1
+#endif
+#endif
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #endif
@@ -1387,7 +1392,7 @@ static inline int64_t rt_sock_create(int32_t af, int32_t ty) {
         rt_sock_capture_errno("socket");
         return -1;
     }
-#ifdef __APPLE__
+#ifdef SO_NOSIGPIPE
     int yes = 1;
     (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, (socklen_t)sizeof(yes));
 #endif
@@ -1530,7 +1535,7 @@ static inline int64_t rt_sock_accept_fd(int64_t fd) {
         rt_sock_capture_errno("accept");
         return -1;
     }
-#ifdef __APPLE__
+#ifdef SO_NOSIGPIPE
     int yes = 1;
     (void)setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &yes, (socklen_t)sizeof(yes));
 #endif
