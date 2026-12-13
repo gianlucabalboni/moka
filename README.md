@@ -253,5 +253,3 @@ moka/
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
-
-The Moka logo (`assets/moka-logo.png`) and its simplified editor icons (`editors/vscode/images/*`) are adapted from [OpenMoji](https://openmoji.org/), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

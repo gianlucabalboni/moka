@@ -1,14 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#D4D4D4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="#D4D4D4">
   <!-- Knob -->
-  <path d="M10.5 3h3l-.4 1.8h-2.2z" />
+  <polygon points="9.6,2.5 12.6,2.5 12.1,4.5 10.1,4.5" />
   <!-- Lid -->
-  <path d="M7.5 6.5L12 4.8l4.5 1.7" />
+  <polygon points="10.1,4.5 12.1,4.5 15.8,6.8 6.4,6.8" />
   <!-- Upper chamber + spout -->
-  <path d="M5 6.5h11.5L15 12H8.5L7.5 9.5z" />
-  <!-- Collar -->
-  <path d="M9 12v1.8h5.5V12" />
-  <!-- Lower boiler -->
-  <path d="M8.5 13.8h6.5l1.3 6.7H7.2z" />
+  <polygon points="4.1,7.5 15.8,7.5 14.7,13.6 7.5,13.6 6.8,10.6" />
   <!-- Handle -->
-  <path d="M16.5 6.5h2.3l1.7 2.2-3.5 5.3v-2.2l1.8-2.8-.8-1h-1.8" />
+  <path d="M15.3 7.5 H18.5 L19.8 9.5 L17.0 14.8 L15.9 14.3 L18.1 9.7 L17.6 8.9 H15.1 Z" />
+  <!-- Collar -->
+  <rect x="8.0" y="14.2" width="6.2" height="1.1" />
+  <!-- Lower boiler -->
+  <polygon points="7.5,15.8 14.7,15.8 16.2,21.5 6.0,21.5" />
 </svg>

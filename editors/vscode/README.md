@@ -18,4 +18,4 @@ Copy or link `editors/vscode` into `%USERPROFILE%\.vscode\extensions\moka-lang` 
 
 ## License
 
-Extension code and grammar are licensed under the [MIT License](../../LICENSE). Icons (`images/*`) are adapted from [OpenMoji](https://openmoji.org/) ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)).
+This extension is licensed under the [MIT License](../../LICENSE).

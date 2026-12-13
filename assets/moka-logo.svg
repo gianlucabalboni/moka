@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Handle (sleek angular Moka silhouette) -->
+  <path d="M163 78 H197 L210 99 L181 157 L171 152 L194 102 L188 92 H161 Z" fill="#1F242B" />
+  <path d="M210 99 L181 157 L171 152 L194 102 Z" fill="#14181D" />
+
+  <!-- Lid knob -->
+  <polygon points="103,28 133,28 128,48 108,48" fill="#232931" />
+  <polygon points="118,28 133,28 128,48 118,48" fill="#14181D" />
+
+  <!-- Lid (3-facet flat octagonal pyramid, solid backing to prevent AA hairlines) -->
+  <polygon points="108,48 128,48 168,74 68,74" fill="#8797AC" />
+  <polygon points="108,48 100,74 68,74" fill="#B4C2D2" />
+  <polygon points="128,48 168,74 136,74" fill="#5A6A80" />
+
+  <!-- Upper chamber + spout (3-facet octagonal body) -->
+  <polygon points="44,78 168,78 156,144 80,144 73,112" fill="#8797AC" />
+  <polygon points="44,78 68.5,78 73.5,112" fill="#C6D2E0" />
+  <polygon points="68,78 98.5,78 103.5,144 80,144 73,112" fill="#B4C2D2" />
+  <polygon points="137.5,78 168,78 156,144 132.5,144" fill="#5A6A80" />
+
+  <!-- Collar / Waist band -->
+  <rect x="84" y="144" width="68" height="13" fill="#1F242B" />
+  <rect x="84" y="144" width="19" height="13" fill="#2D343E" />
+  <rect x="133" y="144" width="19" height="13" fill="#14181D" />
+
+  <!-- Lower boiler (3-facet octagonal base) -->
+  <polygon points="80,157 156,157 172,228 64,228" fill="#8797AC" />
+  <polygon points="80,157 103.5,157 96.5,228 64,228" fill="#B4C2D2" />
+  <polygon points="132.5,157 156,157 172,228 139.5,228" fill="#5A6A80" />
+
+  <!-- Safety valve detail -->
+  <circle cx="148" cy="182" r="4.8" fill="#1F242B" />
+</svg>
