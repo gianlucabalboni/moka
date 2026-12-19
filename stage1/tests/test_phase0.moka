@@ -136,7 +136,7 @@ class Main {
             }
         }
 
-        // 2. String.hashCode() caching and append() invalidation
+        // 2. String.hashCode() caching and immutability
         String s1 = "hello";
         String s2 = "hel".concat("lo");
         if (s1.hashCode() != s2.hashCode() || s1.hashCode() != s1.hashCode()) {
@@ -144,9 +144,10 @@ class Main {
             return 1;
         }
         int hBefore = s2.hashCode();
-        s2.append("!");
-        if (s2.hashCode() == hBefore || s2.hashCode() != "hello!".hashCode()) {
-            Console.eprintln("String.append did not invalidate cachedHash");
+        byte[] raw = s2.bytes();
+        raw[0] = 'X';
+        if (!s2.equals("hello") || s2.hashCode() != hBefore) {
+            Console.eprintln("String.bytes() leaked internal buffer");
             return 1;
         }
         if ("".hashCode() != "".hashCode()) {

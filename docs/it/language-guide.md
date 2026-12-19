@@ -72,14 +72,16 @@ Gli argomenti da riga di comando sono accessibili tramite `Io.args()` (restituis
 
 ## 4. Stringhe
 
+- `String` è **strettamente immutabile** (`bytes()` restituisce una copia difensiva).
 - `+` e `+=` concatenano `String` con qualsiasi primitivo, `null` o oggetto.
-- `concat(String)` restituisce una **nuova** `String` (immutabile, stile Java).
-- `append(String)` modifica `this` sul posto e restituisce `this`.
+- `concat(String)` restituisce una **nuova** `String`.
+- Per costruire stringhe in modo mutabile ed efficiente usa `StringBuilder`.
 - `toInt()`, `toLong()`, `toDouble()`, `toFloat()` effettuano il parsing e lanciano `Exception` su input non validi.
 
 ```moka
-String s = "Ciao";
-s.append(" ").append("Moka");      // modifica s -> "Ciao Moka"
+StringBuilder sb = new StringBuilder("Ciao");
+sb.append(" ").append("Moka");
+String s = sb.toString();          // "Ciao Moka"
 String msg = s + " #" + 1;         // nuova String -> "Ciao Moka #1"
 int n = "42".toInt();              // 42
 ```
@@ -123,6 +125,7 @@ try {
 ```
 
 I blocchi `finally` vengono eseguiti sempre: all'uscita normale, su `return` e su `throw`.
+Gli errori runtime (dereferenziazione `null`, indice di array fuori dai limiti, downcast non valido, lunghezza array negativa) lanciano rispettivamente `NullPointerException`, `IndexOutOfBoundsException`, `ClassCastException` e `IllegalArgumentException`, catturabili con `try / catch`.
 
 ---
 

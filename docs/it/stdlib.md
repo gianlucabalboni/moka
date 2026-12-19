@@ -6,18 +6,22 @@
 
 Queste classi sono incluse automaticamente in ogni compilazione (salvo l'uso di `--no-stdlib`):
 
-### `String` (`std/String.moka`)
+### `String` (`std/String.moka`) — Immutabile
 - `int length()`
 - `char charAt(int i)` / `byte byteAt(int i)`
-- `byte[] bytes()`, `char[] toCharArray()`
+- `byte[] bytes()` (copia difensiva), `char[] toCharArray()`
 - `boolean equals(String other)`
 - `int compareTo(String other)`, `int compareToIgnoreCase(String other)` (`implements Comparable<String>`)
 - `int hashCode()` (FNV-1a con cache)
 - `String concat(String other)` — restituisce una nuova `String` (immutabile)
-- `String append(String other)` — modifica `this` sul posto e restituisce `this`
 - `String substring(int start, int end)`, `String trim()`
 - `int toInt()`, `long toLong()`, `double toDouble()`, `float toFloat()` — lanciano `Exception` se il formato non è valido
 - `static String fromInt(int n)`, `fromLong(long n)`, `fromDouble(double d)`, `fromFloat(float f)`, `fromBoolean(boolean b)`, `fromByte(byte b)`, `fromChar(char c)`
+
+### `StringBuilder` (`std/StringBuilder.moka`)
+- `StringBuilder()`, `StringBuilder(int initialCapacity)`, `StringBuilder(String initial)`
+- `StringBuilder append(String | int | long | double | float | boolean | char)` — modifica sul posto con crescita ammortizzata O(1) e restituisce `this`
+- `int length()`, `boolean isEmpty()`, `void clear()`, `char charAt(int i)`, `String toString()`
 
 ### `Console` (`std/Console.moka`)
 - `static void print(...)` / `static void println(...)` — con overloading per `String`, `int`, `long`, `float`, `double`, `char`, `byte`, `boolean` (oltre a `println()` senza argomenti)

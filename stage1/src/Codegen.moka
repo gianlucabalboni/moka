@@ -891,11 +891,19 @@ public class Codegen {
         }
         if (k == StmtKind.VAR_DECL()) {
             this.emitIndent();
-            if (this.methodHasTry && !this.isRefType(st.varType) && !this.isInterfaceType(st.varType)) {
-                this.out.appendString("volatile ");
+            if (this.methodHasTry) {
+                if (this.isRefType(st.varType) && !this.isInterfaceType(st.varType)) {
+                    this.emitCType(st.varType);
+                    this.out.appendString(" volatile ");
+                } else {
+                    this.out.appendString("volatile ");
+                    this.emitCType(st.varType);
+                    this.out.appendByte(' ');
+                }
+            } else {
+                this.emitCType(st.varType);
+                this.out.appendByte(' ');
             }
-            this.emitCType(st.varType);
-            this.out.appendByte(' ');
             this.out.appendString(st.varName);
             this.out.appendString(" = ");
             if (st.expr != null) {
@@ -908,7 +916,11 @@ public class Codegen {
                 this.emitIndent();
                 this.out.appendString("_gc_slots[");
                 this.out.appendInt(this.gcNextSlot);
-                this.out.appendString("] = &");
+                if (this.methodHasTry) {
+                    this.out.appendString("] = (void*)&");
+                } else {
+                    this.out.appendString("] = &");
+                }
                 this.out.appendString(st.varName);
                 if (this.isInterfaceType(st.varType)) {
                     this.out.appendString(".obj");
@@ -1147,7 +1159,7 @@ public class Codegen {
                 this.emitIndent();
                 this.out.appendString("RtExceptionFrame ");
                 this.out.appendString(finName);
-                this.out.appendString(" = { .prev = rt_exc_top, .saved_shadow_stack = rt_shadow_stack, .exception = NULL };\n");
+                this.out.appendString(" = { .prev = rt_exc_top, .saved_shadow_stack = rt_shadow_stack, .saved_temp_top = rt_temp_top, .exception = NULL };\n");
                 this.emitIndent();
                 this.out.appendString("rt_exc_top = &");
                 this.out.appendString(finName);
@@ -1168,7 +1180,7 @@ public class Codegen {
                 this.emitIndent();
                 this.out.appendString("RtExceptionFrame ");
                 this.out.appendString(efName);
-                this.out.appendString(" = { .prev = rt_exc_top, .saved_shadow_stack = rt_shadow_stack, .exception = NULL };\n");
+                this.out.appendString(" = { .prev = rt_exc_top, .saved_shadow_stack = rt_shadow_stack, .saved_temp_top = rt_temp_top, .exception = NULL };\n");
                 this.emitIndent();
                 this.out.appendString("rt_exc_top = &");
                 this.out.appendString(efName);
@@ -1355,7 +1367,7 @@ public class Codegen {
             this.emitIndent();
             this.out.appendString("RtExceptionFrame ");
             this.out.appendString(efName);
-            this.out.appendString(" = { .prev = rt_exc_top, .saved_shadow_stack = rt_shadow_stack, .exception = NULL };\n");
+            this.out.appendString(" = { .prev = rt_exc_top, .saved_shadow_stack = rt_shadow_stack, .saved_temp_top = rt_temp_top, .exception = NULL };\n");
             this.emitIndent();
             this.out.appendString("rt_exc_top = &");
             this.out.appendString(efName);
@@ -2418,8 +2430,49 @@ public class Codegen {
         /* 5. Entry point */
         MethodDecl entry = this.findEntryMain();
         if (entry != null) {
+            boolean hasStr = this.hasClass("String");
+            boolean hasNpe = hasStr && this.hasClass("NullPointerException");
+            boolean hasOob = hasStr && this.hasClass("IndexOutOfBoundsException");
+            boolean hasCce = hasStr && this.hasClass("ClassCastException");
+            boolean hasIae = hasStr && this.hasClass("IllegalArgumentException");
+            if (hasNpe) {
+                this.out.appendString("static void* _rt_make_npe(const char* msg) {\n");
+                this.out.appendString("    String* s = String_new(rt_byte_array_from_literal(msg, (int32_t)strlen(msg)));\n");
+                this.out.appendString("    return (void*)NullPointerException_new(s);\n");
+                this.out.appendString("}\n");
+            }
+            if (hasOob) {
+                this.out.appendString("static void* _rt_make_oob(const char* msg) {\n");
+                this.out.appendString("    String* s = String_new(rt_byte_array_from_literal(msg, (int32_t)strlen(msg)));\n");
+                this.out.appendString("    return (void*)IndexOutOfBoundsException_new(s);\n");
+                this.out.appendString("}\n");
+            }
+            if (hasCce) {
+                this.out.appendString("static void* _rt_make_cce(const char* msg) {\n");
+                this.out.appendString("    String* s = String_new(rt_byte_array_from_literal(msg, (int32_t)strlen(msg)));\n");
+                this.out.appendString("    return (void*)ClassCastException_new(s);\n");
+                this.out.appendString("}\n");
+            }
+            if (hasIae) {
+                this.out.appendString("static void* _rt_make_iae(const char* msg) {\n");
+                this.out.appendString("    String* s = String_new(rt_byte_array_from_literal(msg, (int32_t)strlen(msg)));\n");
+                this.out.appendString("    return (void*)IllegalArgumentException_new(s);\n");
+                this.out.appendString("}\n");
+            }
             this.out.appendString("int main(int argc, char** argv) {\n");
             this.out.appendString("    rt_init(argc, argv);\n");
+            if (hasNpe) {
+                this.out.appendString("    rt_npe_factory = _rt_make_npe;\n");
+            }
+            if (hasOob) {
+                this.out.appendString("    rt_oob_factory = _rt_make_oob;\n");
+            }
+            if (hasCce) {
+                this.out.appendString("    rt_cce_factory = _rt_make_cce;\n");
+            }
+            if (hasIae) {
+                this.out.appendString("    rt_iae_factory = _rt_make_iae;\n");
+            }
             i = 0;
             while (i < this.prog.classes.size()) {
                 ClassDecl cls = this.prog.classes.get(i);

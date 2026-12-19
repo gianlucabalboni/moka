@@ -21,7 +21,14 @@ public class String implements Comparable<String> {
     }
 
     public byte[] bytes() {
-        return this.data;
+        int len = this.data.length;
+        byte[] copy = new byte[len];
+        int i = 0;
+        while (i < len) {
+            copy[i] = this.data[i];
+            i = i + 1;
+        }
+        return copy;
     }
 
     public boolean equals(String other) {
@@ -60,29 +67,6 @@ public class String implements Comparable<String> {
             j = j + 1;
         }
         return new String(out);
-    }
-
-    public String append(String other) {
-        if (other == null) {
-            return this;
-        }
-        int lenA = this.data.length;
-        int lenB = other.length();
-        byte[] out = new byte[lenA + lenB];
-        int i = 0;
-        while (i < lenA) {
-            out[i] = this.data[i];
-            i = i + 1;
-        }
-        int j = 0;
-        while (j < lenB) {
-            out[lenA + j] = other.byteAt(j);
-            j = j + 1;
-        }
-        this.data = out;
-        this.cachedHash = 0;
-        this.hashComputed = false;
-        return this;
     }
 
     /**
@@ -199,18 +183,19 @@ public class String implements Comparable<String> {
         if (n == 0) {
             return "0";
         }
+        long v = (long) n;
         boolean neg = false;
-        if (n < 0) {
+        if (v < 0L) {
             neg = true;
-            n = -n;
+            v = -v;
         }
         byte[] tmp = new byte[12];
         int count = 0;
-        while (n > 0) {
-            int digit = n % 10;
-            tmp[count] = '0' + digit;
+        while (v > 0L) {
+            int digit = (int) (v % 10L);
+            tmp[count] = (byte) ('0' + digit);
             count = count + 1;
-            n = n / 10;
+            v = v / 10L;
         }
         int total = count;
         if (neg) {

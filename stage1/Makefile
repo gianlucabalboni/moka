@@ -1,16 +1,42 @@
 CC = cc
+TEST_OPT ?= -O0
 CFLAGS = -std=c11 -O2 -Wall -Wextra -Werror -Wno-parentheses-equality -Wno-unused-function -pthread -g
-TEST_CFLAGS = -std=c11 -O0 -Wall -Wextra -Werror -Wno-parentheses-equality -Wno-unused-function -pthread -g
+TEST_CFLAGS = -std=c11 $(TEST_OPT) -Wall -Wextra -Werror -Wno-parentheses-equality -Wno-unused-function -pthread -g
+SAN_CFLAGS = -std=c11 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -Wall -Wextra -Werror -Wno-parentheses-equality -Wno-unused-function -pthread
+TSAN_CFLAGS = -std=c11 -O1 -g -fno-omit-frame-pointer -fsanitize=thread -Wall -Wextra -Werror -Wno-parentheses-equality -Wno-unused-function -pthread
 STAGE0 = ../stage0/build/mokac
-MOKAC_TEST = ./build/mokac -O0
+MOKAC_TEST = ./build/mokac $(TEST_OPT)
 RUNTIME_DIR = runtime
-STD_FILES = std/Comparable.moka std/Comparator.moka std/Exceptions.moka std/String.moka std/Console.moka std/ByteBuffer.moka std/Io.moka std/Exception.moka std/Runnable.moka std/Thread.moka std/Mutex.moka
+STD_FILES = std/Comparable.moka std/Comparator.moka std/Exceptions.moka std/String.moka std/StringBuilder.moka std/Console.moka std/ByteBuffer.moka std/Io.moka std/Exception.moka std/Runnable.moka std/Thread.moka std/Mutex.moka
 BOOT_STD_FILES = std_boot/String.moka std_boot/Console.moka std_boot/ByteBuffer.moka std_boot/Io.moka std_boot/Exception.moka
 SRC_FILES = src/Token.moka src/Lexer.moka src/Ast.moka src/Parser.moka src/Sema.moka src/Codegen.moka src/Main.moka
 
-.PHONY: all stage0 mokac test-std test-lexer test-e2e test-gc test-features test-inheritance test-interfaces test-console-input test-import test-static-fields test-phase-a test-phase-b test-phase-c test-final test-phase-d test-phase-e test-phase-f test-phase0 test-ds-interfaces test-arraylist test-arraydeque test-hashmap test-priorityqueue test-linkedlist test-treemap test-foreach test-toplevel test-sorting test-json test-socket test-bootstrap install uninstall windows release-linux release-macos release-windows release clean
+.PHONY: all test test-opt test-san test-tsan test-all stage0 mokac test-std test-lexer test-e2e test-gc test-features test-inheritance test-interfaces test-console-input test-import test-static-fields test-phase-a test-phase-b test-phase-c test-final test-phase-d test-phase-e test-phase-f test-phase0 test-ds-interfaces test-arraylist test-arraydeque test-hashmap test-priorityqueue test-linkedlist test-treemap test-foreach test-toplevel test-sorting test-json test-socket test-hardening test-bootstrap install uninstall windows release-linux release-macos release-windows release clean
 
-all: mokac test-std test-lexer test-e2e test-gc test-features test-inheritance test-interfaces test-console-input test-import test-static-fields test-phase-a test-phase-b test-phase-c test-final test-phase-d test-phase-e test-phase-f test-phase0 test-ds-interfaces test-arraylist test-arraydeque test-hashmap test-priorityqueue test-linkedlist test-treemap test-foreach test-toplevel test-sorting test-json test-socket test-bootstrap
+all: mokac test-std test-lexer test-e2e test-gc test-features test-inheritance test-interfaces test-console-input test-import test-static-fields test-phase-a test-phase-b test-phase-c test-final test-phase-d test-phase-e test-phase-f test-phase0 test-ds-interfaces test-arraylist test-arraydeque test-hashmap test-priorityqueue test-linkedlist test-treemap test-foreach test-toplevel test-sorting test-json test-socket test-hardening test-bootstrap
+
+test: all
+
+test-opt:
+	$(MAKE) TEST_OPT=-O2 all
+
+test-san: build/mokac $(STD_FILES)
+	@for t in test_gc test_phase_c test_phase_e test_hashmap test_treemap test_json test_hardening; do \
+		echo "=== [ASan+UBSan] $$t ==="; \
+		./build/mokac --emit-c tests/$$t.moka -o build/$${t}_san.c || exit 1; \
+		$(CC) $(SAN_CFLAGS) -I$(RUNTIME_DIR) build/$${t}_san.c -o build/$${t}_san -lm || exit 1; \
+		./build/$${t}_san || exit 1; \
+	done
+
+test-tsan: build/mokac $(STD_FILES)
+	@for t in test_phase_e; do \
+		echo "=== [TSan] $$t ==="; \
+		./build/mokac --emit-c tests/$$t.moka -o build/$${t}_tsan.c || exit 1; \
+		$(CC) $(TSAN_CFLAGS) -I$(RUNTIME_DIR) build/$${t}_tsan.c -o build/$${t}_tsan -lm || exit 1; \
+		./build/$${t}_tsan || exit 1; \
+	done
+
+test-all: all test-opt test-san test-tsan
 
 stage0:
 	$(MAKE) -C ../stage0 mokac
@@ -145,6 +171,10 @@ test-json: build/mokac $(STD_FILES) tests/test_json.moka
 test-socket: build/mokac $(STD_FILES) tests/test_socket.moka
 	$(MOKAC_TEST) tests/test_socket.moka -o build/test_socket
 	./build/test_socket
+
+test-hardening: build/mokac $(STD_FILES) tests/test_hardening.moka
+	$(MOKAC_TEST) tests/test_hardening.moka -o build/test_hardening
+	./build/test_hardening
 
 test-bootstrap: build/mokac $(BOOT_STD_FILES) $(SRC_FILES)
 	./build/mokac --emit-c $(BOOT_STD_FILES) $(SRC_FILES) -o build/stage1_gen1.c

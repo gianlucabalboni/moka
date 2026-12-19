@@ -73,6 +73,8 @@ typedef struct Obj
 {
     ObjType type;
     bool marked;
+    bool has_monitor;
+    size_t alloc_size;
     const RtTypeInfo *type_info;
     struct Obj *next;
 } Obj;
@@ -97,8 +99,16 @@ typedef struct RtExceptionFrame
     jmp_buf env;
     struct RtExceptionFrame *prev;
     RtShadowFrame *saved_shadow_stack;
+    size_t saved_temp_top;
     void *exception;
 } RtExceptionFrame;
+
+typedef struct RtThreadLaunch
+{
+    void *obj;
+    void (*run_fn)(void *);
+    struct RtThreadLaunch *next;
+} RtThreadLaunch;
 
 typedef struct RtThreadNode
 {
@@ -110,6 +120,13 @@ typedef struct RtThreadNode
     struct RtThreadNode *next;
 } RtThreadNode;
 
+/* Optional runtime exception factories registered by Codegen in main() */
+typedef void *(*RtExcFactory)(const char *msg);
+static RtExcFactory rt_npe_factory = NULL;
+static RtExcFactory rt_oob_factory = NULL;
+static RtExcFactory rt_cce_factory = NULL;
+static RtExcFactory rt_iae_factory = NULL;
+
 /* Global & thread-local GC & runtime state */
 static Obj *rt_all_objects = NULL;
 static _Thread_local RtShadowFrame *rt_shadow_stack = NULL;
@@ -119,6 +136,7 @@ static _Thread_local size_t rt_temp_top = 0;
 static _Thread_local size_t rt_temp_cap = 0;
 static _Thread_local RtThreadNode *rt_current_thread_node = NULL;
 static RtThreadNode *rt_thread_list = NULL;
+static RtThreadLaunch *rt_pending_launches = NULL;
 static pthread_mutex_t rt_gc_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t rt_stw_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t rt_stw_cond = PTHREAD_COND_INITIALIZER;
@@ -126,14 +144,34 @@ static atomic_int rt_stw_requested = 0;
 static int rt_stw_paused_count = 0;
 
 static atomic_size_t rt_num_objects = 0;
+static atomic_size_t rt_bytes_allocated = 0;
 static size_t rt_gc_threshold = 1024;
+static size_t rt_gc_byte_threshold = 4 * 1024 * 1024;
 static size_t rt_total_collections = 0;
 static size_t rt_total_freed = 0;
+static Obj **rt_gc_worklist = NULL;
+static size_t rt_gc_worklist_cap = 0;
 static int rt_cli_argc = 0;
 static char **rt_cli_argv = NULL;
 static void **rt_static_roots = NULL;
 static size_t rt_static_root_count = 0;
 static size_t rt_static_root_cap = 0;
+
+static inline void rt_monitor_destroy_for(void *obj);
+static inline void rt_monitor_shutdown(void);
+static inline void rt_mutex_shutdown(void);
+static inline void rt_throw(void *exc);
+
+static inline void rt_throw_or_die(RtExcFactory factory, const char *fallback_kind, const char *msg)
+{
+    if (factory != NULL)
+    {
+        void *exc = factory(msg);
+        rt_throw(exc);
+    }
+    fprintf(stderr, "moka runtime error: %s: %s\n", fallback_kind, msg);
+    exit(1);
+}
 
 static inline void rt_thread_register(RtThreadNode *node)
 {
@@ -206,7 +244,9 @@ static inline void rt_init(int argc, char **argv)
     rt_shadow_stack = NULL;
     rt_exc_top = NULL;
     atomic_store(&rt_num_objects, 0);
+    atomic_store(&rt_bytes_allocated, 0);
     rt_gc_threshold = 1024;
+    rt_gc_byte_threshold = 4 * 1024 * 1024;
     rt_total_collections = 0;
     rt_total_freed = 0;
     rt_cli_argc = argc;
@@ -215,6 +255,7 @@ static inline void rt_init(int argc, char **argv)
     rt_static_root_count = 0;
     rt_static_root_cap = 0;
     rt_thread_list = NULL;
+    rt_pending_launches = NULL;
     rt_thread_register(&main_node);
 }
 
@@ -235,48 +276,69 @@ static inline void rt_gc_add_static_root(void *slot)
     rt_static_roots[rt_static_root_count++] = slot;
 }
 
-static inline void rt_gc_mark_obj(Obj *obj)
+static inline void rt_gc_worklist_push(Obj *obj, size_t *top)
 {
     if (!obj || obj->marked)
     {
         return;
     }
     obj->marked = true;
+    if (*top >= rt_gc_worklist_cap)
+    {
+        size_t new_cap = rt_gc_worklist_cap == 0 ? 1024 : rt_gc_worklist_cap * 2;
+        Obj **nw = (Obj **)realloc(rt_gc_worklist, new_cap * sizeof(Obj *));
+        if (!nw)
+        {
+            fprintf(stderr, "moka runtime error: out of memory in GC mark worklist\n");
+            exit(1);
+        }
+        rt_gc_worklist = nw;
+        rt_gc_worklist_cap = new_cap;
+    }
+    rt_gc_worklist[(*top)++] = obj;
+}
 
-    if (obj->type == OBJ_INSTANCE && obj->type_info)
+static inline void rt_gc_drain_worklist(size_t top)
+{
+    while (top > 0)
     {
-        for (int32_t i = 0; i < obj->type_info->ptr_count; i++)
+        Obj *obj = rt_gc_worklist[--top];
+        if (obj->type == OBJ_INSTANCE && obj->type_info)
         {
-            size_t off = obj->type_info->ptr_offsets[i];
-            Obj *child = NULL;
-            memcpy(&child, (const uint8_t *)obj + off, sizeof(Obj *));
-            rt_gc_mark_obj(child);
+            for (int32_t i = 0; i < obj->type_info->ptr_count; i++)
+            {
+                size_t off = obj->type_info->ptr_offsets[i];
+                Obj *child = NULL;
+                memcpy(&child, (const uint8_t *)obj + off, sizeof(Obj *));
+                rt_gc_worklist_push(child, &top);
+            }
         }
-    }
-    else if (obj->type == OBJ_REF_ARRAY)
-    {
-        RtArray *arr = (RtArray *)obj;
-        for (int32_t i = 0; i < arr->length; i++)
+        else if (obj->type == OBJ_REF_ARRAY)
         {
-            Obj *child = NULL;
-            memcpy(&child, arr->data + (size_t)i * sizeof(Obj *), sizeof(Obj *));
-            rt_gc_mark_obj(child);
+            RtArray *arr = (RtArray *)obj;
+            for (int32_t i = 0; i < arr->length; i++)
+            {
+                Obj *child = NULL;
+                memcpy(&child, arr->data + (size_t)i * sizeof(Obj *), sizeof(Obj *));
+                rt_gc_worklist_push(child, &top);
+            }
         }
-    }
-    else if (obj->type == OBJ_IFACE_ARRAY)
-    {
-        RtArray *arr = (RtArray *)obj;
-        for (int32_t i = 0; i < arr->length; i++)
+        else if (obj->type == OBJ_IFACE_ARRAY)
         {
-            Obj *child = NULL;
-            memcpy(&child, arr->data + (size_t)i * (size_t)arr->elem_size, sizeof(Obj *));
-            rt_gc_mark_obj(child);
+            RtArray *arr = (RtArray *)obj;
+            for (int32_t i = 0; i < arr->length; i++)
+            {
+                Obj *child = NULL;
+                memcpy(&child, arr->data + (size_t)i * (size_t)arr->elem_size, sizeof(Obj *));
+                rt_gc_worklist_push(child, &top);
+            }
         }
     }
 }
 
 static inline void rt_gc_mark_roots(void)
 {
+    size_t work_top = 0;
     for (RtThreadNode *tn = rt_thread_list; tn != NULL; tn = tn->next)
     {
         for (RtShadowFrame *f = *tn->shadow_stack_ptr; f != NULL; f = f->prev)
@@ -287,7 +349,7 @@ static inline void rt_gc_mark_roots(void)
                 {
                     Obj *obj = NULL;
                     memcpy(&obj, f->slots[i], sizeof(Obj *));
-                    rt_gc_mark_obj(obj);
+                    rt_gc_worklist_push(obj, &work_top);
                 }
             }
         }
@@ -295,7 +357,7 @@ static inline void rt_gc_mark_roots(void)
         {
             if (ef->exception != NULL)
             {
-                rt_gc_mark_obj((Obj *)ef->exception);
+                rt_gc_worklist_push((Obj *)ef->exception, &work_top);
             }
         }
         if (tn->temp_roots_ptr != NULL && tn->temp_top_ptr != NULL)
@@ -304,8 +366,15 @@ static inline void rt_gc_mark_roots(void)
             size_t ttop = *tn->temp_top_ptr;
             for (size_t ti = 0; ti < ttop; ti++)
             {
-                rt_gc_mark_obj(troots[ti]);
+                rt_gc_worklist_push(troots[ti], &work_top);
             }
+        }
+    }
+    for (RtThreadLaunch *pl = rt_pending_launches; pl != NULL; pl = pl->next)
+    {
+        if (pl->obj != NULL)
+        {
+            rt_gc_worklist_push((Obj *)pl->obj, &work_top);
         }
     }
     for (size_t i = 0; i < rt_static_root_count; i++)
@@ -314,9 +383,10 @@ static inline void rt_gc_mark_roots(void)
         {
             Obj *obj = NULL;
             memcpy(&obj, rt_static_roots[i], sizeof(Obj *));
-            rt_gc_mark_obj(obj);
+            rt_gc_worklist_push(obj, &work_top);
         }
     }
+    rt_gc_drain_worklist(work_top);
 }
 
 static inline void rt_gc_sweep(void)
@@ -328,6 +398,11 @@ static inline void rt_gc_sweep(void)
         if (!obj->marked)
         {
             *cur = obj->next;
+            if (obj->has_monitor)
+            {
+                rt_monitor_destroy_for(obj);
+            }
+            atomic_fetch_sub(&rt_bytes_allocated, obj->alloc_size);
             free(obj);
             atomic_fetch_sub(&rt_num_objects, 1);
             rt_total_freed++;
@@ -390,6 +465,12 @@ static inline void rt_gc_collect(void)
     {
         rt_gc_threshold = 256;
     }
+    size_t live_bytes = atomic_load(&rt_bytes_allocated);
+    rt_gc_byte_threshold = live_bytes * 2;
+    if (rt_gc_byte_threshold < 1024 * 1024)
+    {
+        rt_gc_byte_threshold = 1024 * 1024;
+    }
     pthread_mutex_unlock(&rt_gc_mutex);
 
     atomic_store(&rt_stw_requested, 0);
@@ -408,7 +489,8 @@ static inline void rt_gc_maybe_collect(void)
         }
         pthread_mutex_unlock(&rt_stw_mutex);
     }
-    if (atomic_load(&rt_num_objects) >= rt_gc_threshold)
+    if (atomic_load(&rt_num_objects) >= rt_gc_threshold ||
+        atomic_load(&rt_bytes_allocated) >= rt_gc_byte_threshold)
     {
         rt_gc_collect();
     }
@@ -431,6 +513,8 @@ static inline int32_t rt_gc_freed_objects(void)
 
 static inline void rt_shutdown(void)
 {
+    rt_monitor_shutdown();
+    rt_mutex_shutdown();
     Obj *obj = rt_all_objects;
     while (obj)
     {
@@ -440,7 +524,11 @@ static inline void rt_shutdown(void)
     }
     rt_all_objects = NULL;
     rt_shadow_stack = NULL;
-    rt_num_objects = 0;
+    atomic_store(&rt_num_objects, 0);
+    atomic_store(&rt_bytes_allocated, 0);
+    free(rt_gc_worklist);
+    rt_gc_worklist = NULL;
+    rt_gc_worklist_cap = 0;
     free(rt_static_roots);
     rt_static_roots = NULL;
     rt_static_root_count = 0;
@@ -474,12 +562,15 @@ static inline void *rt_alloc_instance(size_t size, const RtTypeInfo *type_info)
     }
     obj->type = OBJ_INSTANCE;
     obj->marked = false;
+    obj->has_monitor = false;
+    obj->alloc_size = size;
     obj->type_info = type_info;
     rt_gc_push_temp(obj);
     pthread_mutex_lock(&rt_gc_mutex);
     obj->next = rt_all_objects;
     rt_all_objects = obj;
     atomic_fetch_add(&rt_num_objects, 1);
+    atomic_fetch_add(&rt_bytes_allocated, size);
     pthread_mutex_unlock(&rt_gc_mutex);
     return obj;
 }
@@ -494,12 +585,15 @@ static inline void *rt_alloc_obj(size_t size, ObjType type)
     }
     obj->type = type;
     obj->marked = false;
+    obj->has_monitor = false;
+    obj->alloc_size = size;
     obj->type_info = NULL;
     rt_gc_push_temp(obj);
     pthread_mutex_lock(&rt_gc_mutex);
     obj->next = rt_all_objects;
     rt_all_objects = obj;
     atomic_fetch_add(&rt_num_objects, 1);
+    atomic_fetch_add(&rt_bytes_allocated, size);
     pthread_mutex_unlock(&rt_gc_mutex);
     return obj;
 }
@@ -508,8 +602,10 @@ static inline RtArray *rt_array_new(int32_t length, int32_t elem_size, bool is_r
 {
     if (length < 0)
     {
-        fprintf(stderr, "moka runtime error: negative array length %d\n", length);
-        exit(1);
+        char buf[96];
+        snprintf(buf, sizeof(buf), "negative array length %d", length);
+        rt_throw_or_die(rt_iae_factory, "IllegalArgumentException", buf);
+        return NULL;
     }
     size_t data_size = (size_t)length * (size_t)elem_size;
     RtArray *arr = (RtArray *)rt_alloc_obj(
@@ -524,8 +620,10 @@ static inline RtArray *rt_array_new_iface(int32_t length, int32_t elem_size)
 {
     if (length < 0)
     {
-        fprintf(stderr, "moka runtime error: negative array length %d\n", length);
-        exit(1);
+        char buf[96];
+        snprintf(buf, sizeof(buf), "negative array length %d", length);
+        rt_throw_or_die(rt_iae_factory, "IllegalArgumentException", buf);
+        return NULL;
     }
     size_t data_size = (size_t)length * (size_t)elem_size;
     RtArray *arr = (RtArray *)rt_alloc_obj(
@@ -550,14 +648,15 @@ static inline int32_t rt_bounds_check(RtArray *arr, int32_t index)
 {
     if (!arr)
     {
-        fprintf(stderr, "moka runtime error: null array dereference\n");
-        exit(1);
+        rt_throw_or_die(rt_npe_factory, "NullPointerException", "null array dereference");
+        return 0;
     }
     if (index < 0 || index >= arr->length)
     {
-        fprintf(stderr, "moka runtime error: array index %d out of bounds (length %d)\n",
-                index, arr->length);
-        exit(1);
+        char buf[128];
+        snprintf(buf, sizeof(buf), "array index %d out of bounds (length %d)", index, arr->length);
+        rt_throw_or_die(rt_oob_factory, "IndexOutOfBoundsException", buf);
+        return 0;
     }
     return index;
 }
@@ -572,9 +671,10 @@ static inline void *rt_null_check(void *ptr, const char *context)
 {
     if (!ptr)
     {
-        fprintf(stderr, "moka runtime error: null pointer dereference (%s)\n",
-                context ? context : "unknown");
-        exit(1);
+        char buf[256];
+        snprintf(buf, sizeof(buf), "null pointer dereference (%s)", context ? context : "unknown");
+        rt_throw_or_die(rt_npe_factory, "NullPointerException", buf);
+        return NULL;
     }
     return ptr;
 }
@@ -616,9 +716,10 @@ static inline void *rt_cast_class(void *ptr, const RtTypeInfo *target)
         const Obj *obj = (const Obj *)ptr;
         const char *actual = (obj->type_info && obj->type_info->name) ? obj->type_info->name : "unknown";
         const char *expected = (target && target->name) ? target->name : "unknown";
-        fprintf(stderr, "moka runtime error: ClassCastException: cannot cast '%s' to '%s'\n",
-                actual, expected);
-        exit(1);
+        char buf[256];
+        snprintf(buf, sizeof(buf), "cannot cast '%s' to '%s'", actual, expected);
+        rt_throw_or_die(rt_cce_factory, "ClassCastException", buf);
+        return NULL;
     }
     return ptr;
 }
@@ -644,9 +745,10 @@ static inline const void *rt_cast_iface_vtable(void *ptr, const RtTypeInfo *targ
     }
     const char *actual = (obj->type_info && obj->type_info->name) ? obj->type_info->name : "unknown";
     const char *expected = (target && target->name) ? target->name : "unknown";
-    fprintf(stderr, "moka runtime error: ClassCastException: cannot cast '%s' to '%s'\n",
-            actual, expected);
-    exit(1);
+    char buf[256];
+    snprintf(buf, sizeof(buf), "cannot cast '%s' to '%s'", actual, expected);
+    rt_throw_or_die(rt_cce_factory, "ClassCastException", buf);
+    return NULL;
 }
 
 /* =========================================================================
@@ -884,16 +986,35 @@ static inline RtArray *rt_float_to_bytes(float v)
 
 static inline RtArray *rt_char_to_bytes(uint16_t c)
 {
-    uint8_t b = (uint8_t)(c & 0xFFu);
-    return rt_byte_array_from_literal((const char *)&b, 1);
+    uint8_t buf[3];
+    int32_t len = 0;
+    if (c < 0x80u)
+    {
+        buf[0] = (uint8_t)c;
+        len = 1;
+    }
+    else if (c < 0x800u)
+    {
+        buf[0] = (uint8_t)(0xC0u | (c >> 6));
+        buf[1] = (uint8_t)(0x80u | (c & 0x3Fu));
+        len = 2;
+    }
+    else
+    {
+        buf[0] = (uint8_t)(0xE0u | (c >> 12));
+        buf[1] = (uint8_t)(0x80u | ((c >> 6) & 0x3Fu));
+        buf[2] = (uint8_t)(0x80u | (c & 0x3Fu));
+        len = 3;
+    }
+    return rt_byte_array_from_literal((const char *)buf, len);
 }
 
 static inline void rt_throw(void *exc)
 {
     if (!exc)
     {
-        fprintf(stderr, "moka runtime error: cannot throw null exception\n");
-        exit(1);
+        rt_throw_or_die(rt_npe_factory, "NullPointerException", "cannot throw null exception");
+        return;
     }
     if (!rt_exc_top)
     {
@@ -904,6 +1025,7 @@ static inline void rt_throw(void *exc)
     }
     rt_exc_top->exception = exc;
     rt_shadow_stack = rt_exc_top->saved_shadow_stack;
+    rt_temp_top = rt_exc_top->saved_temp_top;
     longjmp(rt_exc_top->env, 1);
 }
 
@@ -1041,18 +1163,11 @@ static inline float rt_parse_float_val(RtArray *bytes)
  * Concurrency: Threads, Mutexes & Object Monitors
  * ========================================================================= */
 
-typedef struct RtThreadLaunch
-{
-    void *obj;
-    void (*run_fn)(void *);
-} RtThreadLaunch;
-
 static inline void *rt_thread_entry(void *arg)
 {
     RtThreadLaunch *launch = (RtThreadLaunch *)arg;
     void *obj = launch->obj;
     void (*run_fn)(void *) = launch->run_fn;
-    free(launch);
 
     RtThreadNode node;
     rt_thread_register(&node);
@@ -1061,6 +1176,21 @@ static inline void *rt_thread_entry(void *arg)
     void *slots[1] = {&root_slot};
     RtShadowFrame sf = {.prev = NULL, .count = 1, .slots = slots};
     rt_shadow_stack = &sf;
+
+    /* Now that obj is rooted in this thread's shadow stack, unlink launch */
+    pthread_mutex_lock(&rt_gc_mutex);
+    RtThreadLaunch **cur = &rt_pending_launches;
+    while (*cur != NULL)
+    {
+        if (*cur == launch)
+        {
+            *cur = launch->next;
+            break;
+        }
+        cur = &(*cur)->next;
+    }
+    pthread_mutex_unlock(&rt_gc_mutex);
+    free(launch);
 
     run_fn(root_slot);
 
@@ -1086,8 +1216,26 @@ static inline int64_t rt_thread_spawn_raw(void *obj, void (*run_fn)(void *))
         fprintf(stderr, "moka runtime error: out of memory allocating pthread_t\n");
         exit(1);
     }
+    /* Root launch->obj until the new thread registers its own shadow stack */
+    pthread_mutex_lock(&rt_gc_mutex);
+    launch->next = rt_pending_launches;
+    rt_pending_launches = launch;
+    pthread_mutex_unlock(&rt_gc_mutex);
+
     if (pthread_create(th, NULL, rt_thread_entry, launch) != 0)
     {
+        pthread_mutex_lock(&rt_gc_mutex);
+        RtThreadLaunch **cur = &rt_pending_launches;
+        while (*cur != NULL)
+        {
+            if (*cur == launch)
+            {
+                *cur = launch->next;
+                break;
+            }
+            cur = &(*cur)->next;
+        }
+        pthread_mutex_unlock(&rt_gc_mutex);
         free(launch);
         free(th);
         fprintf(stderr, "moka runtime error: pthread_create failed\n");
@@ -1119,16 +1267,44 @@ static inline void rt_thread_sleep(int32_t ms)
     rt_gc_leave_blocking();
 }
 
+typedef struct RtMutexNode
+{
+    pthread_mutex_t mtx;
+    struct RtMutexNode *next;
+} RtMutexNode;
+
+static RtMutexNode *rt_mutex_list = NULL;
+static pthread_mutex_t rt_mutex_list_mtx = PTHREAD_MUTEX_INITIALIZER;
+
+static inline void rt_mutex_shutdown(void)
+{
+    pthread_mutex_lock(&rt_mutex_list_mtx);
+    RtMutexNode *cur = rt_mutex_list;
+    while (cur != NULL)
+    {
+        RtMutexNode *next = cur->next;
+        pthread_mutex_destroy(&cur->mtx);
+        free(cur);
+        cur = next;
+    }
+    rt_mutex_list = NULL;
+    pthread_mutex_unlock(&rt_mutex_list_mtx);
+}
+
 static inline int64_t rt_mutex_create(void)
 {
-    pthread_mutex_t *m = (pthread_mutex_t *)malloc(sizeof(pthread_mutex_t));
-    if (!m)
+    RtMutexNode *node = (RtMutexNode *)malloc(sizeof(RtMutexNode));
+    if (!node)
     {
         fprintf(stderr, "moka runtime error: out of memory creating mutex\n");
         exit(1);
     }
-    pthread_mutex_init(m, NULL);
-    return (int64_t)(intptr_t)m;
+    pthread_mutex_init(&node->mtx, NULL);
+    pthread_mutex_lock(&rt_mutex_list_mtx);
+    node->next = rt_mutex_list;
+    rt_mutex_list = node;
+    pthread_mutex_unlock(&rt_mutex_list_mtx);
+    return (int64_t)(intptr_t)&node->mtx;
 }
 
 static inline void rt_mutex_lock(int64_t h)
@@ -1153,8 +1329,6 @@ typedef struct RtMonitor
 {
     void *obj;
     pthread_mutex_t mtx;
-    pthread_t owner;
-    int32_t depth;
     struct RtMonitor *next;
 } RtMonitor;
 
@@ -1182,33 +1356,63 @@ static inline RtMonitor *rt_get_monitor(void *obj)
         exit(1);
     }
     mon->obj = obj;
-    pthread_mutex_init(&mon->mtx, NULL);
-    mon->depth = 0;
+    pthread_mutexattr_t attr;
+    pthread_mutexattr_init(&attr);
+    pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(&mon->mtx, &attr);
+    pthread_mutexattr_destroy(&attr);
     mon->next = rt_monitor_list;
     rt_monitor_list = mon;
+    ((Obj *)obj)->has_monitor = true;
     pthread_mutex_unlock(&rt_monitor_table_mtx);
     return mon;
+}
+
+static inline void rt_monitor_destroy_for(void *obj)
+{
+    pthread_mutex_lock(&rt_monitor_table_mtx);
+    RtMonitor **cur = &rt_monitor_list;
+    while (*cur != NULL)
+    {
+        if ((*cur)->obj == obj)
+        {
+            RtMonitor *dead = *cur;
+            *cur = dead->next;
+            pthread_mutex_destroy(&dead->mtx);
+            free(dead);
+            break;
+        }
+        cur = &(*cur)->next;
+    }
+    pthread_mutex_unlock(&rt_monitor_table_mtx);
+}
+
+static inline void rt_monitor_shutdown(void)
+{
+    pthread_mutex_lock(&rt_monitor_table_mtx);
+    RtMonitor *cur = rt_monitor_list;
+    while (cur != NULL)
+    {
+        RtMonitor *next = cur->next;
+        pthread_mutex_destroy(&cur->mtx);
+        free(cur);
+        cur = next;
+    }
+    rt_monitor_list = NULL;
+    pthread_mutex_unlock(&rt_monitor_table_mtx);
 }
 
 static inline void rt_monitor_enter(void *obj)
 {
     if (!obj)
     {
-        fprintf(stderr, "moka runtime error: synchronized on null\n");
-        exit(1);
-    }
-    RtMonitor *mon = rt_get_monitor(obj);
-    pthread_t self = pthread_self();
-    if (mon->depth > 0 && pthread_equal(mon->owner, self))
-    {
-        mon->depth++;
+        rt_throw_or_die(rt_npe_factory, "NullPointerException", "synchronized on null");
         return;
     }
+    RtMonitor *mon = rt_get_monitor(obj);
     rt_gc_enter_blocking();
     pthread_mutex_lock(&mon->mtx);
     rt_gc_leave_blocking();
-    mon->owner = self;
-    mon->depth = 1;
 }
 
 static inline void rt_monitor_exit(void *obj)
@@ -1216,11 +1420,7 @@ static inline void rt_monitor_exit(void *obj)
     if (!obj)
         return;
     RtMonitor *mon = rt_get_monitor(obj);
-    mon->depth--;
-    if (mon->depth == 0)
-    {
-        pthread_mutex_unlock(&mon->mtx);
-    }
+    pthread_mutex_unlock(&mon->mtx);
 }
 
 /* =========================================================================

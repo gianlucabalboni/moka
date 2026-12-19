@@ -72,14 +72,16 @@ Command-line arguments are accessed via `Io.args()` (returns `String[]`), `Io.ar
 
 ## 4. Strings
 
+- `String` is **strictly immutable** (`bytes()` returns a defensive copy).
 - `+` and `+=` concatenate `String` with any primitive, `null`, or object reference.
-- `concat(String)` returns a **new** `String` (immutable, Java-style).
-- `append(String)` mutates `this` in place and returns `this`.
+- `concat(String)` returns a **new** `String`.
+- Use `StringBuilder` for efficient mutable string construction.
 - `toInt()`, `toLong()`, `toDouble()`, `toFloat()` parse strings and throw `Exception` on invalid input.
 
 ```moka
-String s = "Hello";
-s.append(" ").append("Moka");      // mutates s -> "Hello Moka"
+StringBuilder sb = new StringBuilder("Hello");
+sb.append(" ").append("Moka");
+String s = sb.toString();          // "Hello Moka"
 String msg = s + " #" + 1;         // new String -> "Hello Moka #1"
 int n = "42".toInt();              // 42
 ```
@@ -123,6 +125,7 @@ try {
 ```
 
 `finally` blocks always execute on normal exit, `return`, or `throw`.
+Runtime errors (null dereference, out-of-bounds array access, invalid downcast, negative array length) throw catchable `NullPointerException`, `IndexOutOfBoundsException`, `ClassCastException`, and `IllegalArgumentException` respectively.
 
 ---
 

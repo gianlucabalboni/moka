@@ -1,0 +1,321 @@
+import std/Runnable;
+import std/Thread;
+
+class DeepNode {
+    public int value;
+    public DeepNode next;
+
+    public DeepNode(int value, DeepNode next) {
+        this.value = value;
+        this.next = next;
+    }
+}
+
+class Animal {
+    public int id;
+    public Animal(int id) { this.id = id; }
+}
+
+class Dog extends Animal {
+    public Dog(int id) { super(id); }
+}
+
+class Cat extends Animal {
+    public Cat(int id) { super(id); }
+}
+
+interface Greeter {
+    String greet();
+}
+
+class SyncCounter {
+    public int count;
+
+    public SyncCounter() {
+        this.count = 0;
+    }
+
+    public synchronized void incReentrant(int depth) {
+        if (depth <= 0) {
+            this.count = this.count + 1;
+            return;
+        }
+        this.incReentrant(depth - 1);
+    }
+}
+
+class SyncWorker implements Runnable {
+    private SyncCounter counter;
+    private int iters;
+
+    public SyncWorker(SyncCounter counter, int iters) {
+        this.counter = counter;
+        this.iters = iters;
+    }
+
+    public void run() {
+        for (int i = 0; i < this.iters; i++) {
+            this.counter.incReentrant(3);
+        }
+    }
+}
+
+class EphemeralWorker implements Runnable {
+    public int tag;
+    public EphemeralWorker(int tag) { this.tag = tag; }
+    public void run() {
+        int sum = 0;
+        for (int i = 0; i < 100; i++) {
+            sum = sum + this.tag;
+        }
+    }
+}
+
+class GcHelper {
+    public static native void rt_gc_collect();
+    public static native int rt_gc_collections();
+}
+
+class Main {
+    public static int main() {
+        // 1. Iterative GC mark on deep linked list (150,000 nodes -> would stack-overflow recursive mark)
+        DeepNode head = null;
+        for (int i = 0; i < 150000; i++) {
+            head = new DeepNode(i, head);
+        }
+        GcHelper.rt_gc_collect();
+        if (head.value != 149999 || head.next.value != 149998) {
+            Console.eprintln("Deep list corrupted after GC");
+            return 1;
+        }
+        head = null;
+        GcHelper.rt_gc_collect();
+
+        // 2. Byte-based GC threshold: few large arrays should trigger GC
+        int gcBefore = GcHelper.rt_gc_collections();
+        for (int i = 0; i < 20; i++) {
+            byte[] big = new byte[1024 * 1024]; // 1 MB each
+            big[0] = (byte) i;
+        }
+        int gcAfter = GcHelper.rt_gc_collections();
+        if (gcAfter <= gcBefore) {
+            Console.eprintln("Byte-based GC threshold did not trigger collection");
+            return 1;
+        }
+
+        // 3. Reentrant synchronized monitors + multithread + monitor cleanup on GC sweep
+        SyncCounter counter = new SyncCounter();
+        Thread t1 = new Thread(new SyncWorker(counter, 2000));
+        Thread t2 = new Thread(new SyncWorker(counter, 2000));
+        t1.start();
+        t2.start();
+        t1.join();
+        t2.join();
+        if (counter.count != 4000) {
+            Console.eprintln("SyncCounter race: expected 4000, got " + counter.count);
+            return 1;
+        }
+        for (int i = 0; i < 200; i++) {
+            SyncCounter tmp = new SyncCounter();
+            synchronized (tmp) {
+                tmp.count = i;
+            }
+        }
+        GcHelper.rt_gc_collect();
+
+        // 4. Thread spawn GC safety (parent drops Runnable reference immediately)
+        Thread[] threads = new Thread[8];
+        for (int i = 0; i < 8; i++) {
+            threads[i] = new Thread(new EphemeralWorker(i + 1));
+            threads[i].start();
+        }
+        GcHelper.rt_gc_collect();
+        for (int i = 0; i < 8; i++) {
+            threads[i].join();
+        }
+
+        // 5. Catchable runtime exceptions
+        boolean caughtNpeField = false;
+        try {
+            Animal a = null;
+            int x = a.id;
+            Console.println(x);
+        } catch (NullPointerException e) {
+            caughtNpeField = true;
+        }
+        if (!caughtNpeField) {
+            Console.eprintln("Expected NullPointerException on null field access");
+            return 1;
+        }
+
+        boolean caughtNpeMethod = false;
+        try {
+            String ns = null;
+            int l = ns.length();
+            Console.println(l);
+        } catch (NullPointerException e) {
+            caughtNpeMethod = true;
+        }
+        if (!caughtNpeMethod) {
+            Console.eprintln("Expected NullPointerException on null method call");
+            return 1;
+        }
+
+        boolean caughtNpeArray = false;
+        try {
+            int[] na = null;
+            int v = na[0];
+            Console.println(v);
+        } catch (NullPointerException e) {
+            caughtNpeArray = true;
+        }
+        if (!caughtNpeArray) {
+            Console.eprintln("Expected NullPointerException on null array indexing");
+            return 1;
+        }
+
+        boolean caughtNpeSync = false;
+        try {
+            Animal na2 = null;
+            synchronized (na2) {
+                Console.println("unreachable");
+            }
+        } catch (NullPointerException e) {
+            caughtNpeSync = true;
+        }
+        if (!caughtNpeSync) {
+            Console.eprintln("Expected NullPointerException on synchronized(null)");
+            return 1;
+        }
+
+        boolean caughtOobNeg = false;
+        try {
+            int[] arr = new int[3];
+            int v = arr[-1];
+            Console.println(v);
+        } catch (IndexOutOfBoundsException e) {
+            caughtOobNeg = true;
+        }
+        if (!caughtOobNeg) {
+            Console.eprintln("Expected IndexOutOfBoundsException on negative index");
+            return 1;
+        }
+
+        boolean caughtOobHigh = false;
+        try {
+            int[] arr = new int[3];
+            int v = arr[3];
+            Console.println(v);
+        } catch (IndexOutOfBoundsException e) {
+            caughtOobHigh = true;
+        }
+        if (!caughtOobHigh) {
+            Console.eprintln("Expected IndexOutOfBoundsException on high index");
+            return 1;
+        }
+
+        boolean caughtCceClass = false;
+        try {
+            Animal a = new Dog(1);
+            Cat c = (Cat) a;
+            Console.println(c.id);
+        } catch (ClassCastException e) {
+            caughtCceClass = true;
+        }
+        if (!caughtCceClass) {
+            Console.eprintln("Expected ClassCastException on bad class cast");
+            return 1;
+        }
+
+        boolean caughtCceIface = false;
+        try {
+            Animal a = new Dog(2);
+            Greeter g = (Greeter) a;
+            Console.println(g.greet());
+        } catch (ClassCastException e) {
+            caughtCceIface = true;
+        }
+        if (!caughtCceIface) {
+            Console.eprintln("Expected ClassCastException on bad interface cast");
+            return 1;
+        }
+
+        boolean caughtNegArr = false;
+        try {
+            int negLen = -5;
+            int[] bad = new int[negLen];
+            Console.println(bad.length);
+        } catch (IllegalArgumentException e) {
+            caughtNegArr = true;
+        }
+        if (!caughtNegArr) {
+            Console.eprintln("Expected IllegalArgumentException on negative array length");
+            return 1;
+        }
+
+        // 6. String immutability, StringBuilder, INT_MIN, UTF-8 char
+        String minStr = String.fromInt(-2147483647 - 1);
+        if (!minStr.equals("-2147483648")) {
+            Console.eprintln("String.fromInt(INT_MIN) failed: " + minStr);
+            return 1;
+        }
+
+        String orig = "immutable";
+        int hOrig = orig.hashCode();
+        byte[] copy = orig.bytes();
+        copy[0] = 'Z';
+        if (!orig.equals("immutable") || orig.hashCode() != hOrig) {
+            Console.eprintln("String immutability broken via bytes()");
+            return 1;
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("v=").append(42).append(",l=").append(10000000000L)
+          .append(",b=").append(true).append(",c=").append('K')
+          .append(",n=").append((String) null);
+        if (!sb.toString().equals("v=42,l=10000000000,b=true,c=K,n=null")) {
+            Console.eprintln("StringBuilder failed: " + sb.toString());
+            return 1;
+        }
+        sb.clear();
+        if (!sb.isEmpty() || sb.length() != 0) {
+            Console.eprintln("StringBuilder.clear failed");
+            return 1;
+        }
+
+        // UTF-8 2-byte ('é' = U+00E9 = 233 -> 195, 169) and 3-byte ('€' = U+20AC = 8364 -> 226, 130, 172)
+        String eAcute = String.fromChar((char) 233);
+        if (eAcute.length() != 2 || eAcute.byteAt(0) != (byte) 195 || eAcute.byteAt(1) != (byte) 169) {
+            Console.eprintln("UTF-8 2-byte fromChar failed");
+            return 1;
+        }
+        String euro = String.fromChar((char) 8364);
+        if (euro.length() != 3 || euro.byteAt(0) != (byte) 226 || euro.byteAt(1) != (byte) 130 || euro.byteAt(2) != (byte) 172) {
+            Console.eprintln("UTF-8 3-byte fromChar failed");
+            return 1;
+        }
+
+        // 7. Reference local modified inside try and read in catch/finally (volatile correctness)
+        String state = "before";
+        String seenInCatch = "";
+        String seenInFinally = "";
+        try {
+            state = "during";
+            int[] arr = new int[1];
+            int boom = arr[99];
+            Console.println(boom);
+        } catch (IndexOutOfBoundsException e) {
+            seenInCatch = state;
+            state = "after_catch";
+        } finally {
+            seenInFinally = state;
+        }
+        if (!seenInCatch.equals("during") || !seenInFinally.equals("after_catch")) {
+            Console.eprintln("Volatile ref across try/catch/finally failed: " + seenInCatch + " / " + seenInFinally);
+            return 1;
+        }
+
+        Console.println("All hardening tests passed!");
+        return 0;
+    }
+}

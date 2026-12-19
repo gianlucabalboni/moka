@@ -7,11 +7,12 @@ class Box {
 
 class Main {
     public static int main() {
-        // 1. Mutable String.append
-        String mut = "Hello";
-        mut.append(" ").append("Moka");
+        // 1. Mutable StringBuilder (String is strictly immutable)
+        StringBuilder sb = new StringBuilder("Hello");
+        sb.append(" ").append("Moka");
+        String mut = sb.toString();
         if (!mut.equals("Hello Moka")) {
-            Console.eprintln("String.append failed: " + mut);
+            Console.eprintln("StringBuilder.append failed: " + mut);
             return 1;
         }
 

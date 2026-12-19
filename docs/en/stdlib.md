@@ -6,18 +6,22 @@
 
 These classes are automatically included in every compilation (unless `--no-stdlib` is passed):
 
-### `String` (`std/String.moka`)
+### `String` (`std/String.moka`) — Immutable
 - `int length()`
 - `char charAt(int i)` / `byte byteAt(int i)`
-- `byte[] bytes()`, `char[] toCharArray()`
+- `byte[] bytes()` (defensive copy), `char[] toCharArray()`
 - `boolean equals(String other)`
 - `int compareTo(String other)`, `int compareToIgnoreCase(String other)` (`implements Comparable<String>`)
 - `int hashCode()` (cached FNV-1a)
 - `String concat(String other)` — returns a new `String` (immutable)
-- `String append(String other)` — mutates `this` in place and returns `this`
 - `String substring(int start, int end)`, `String trim()`
 - `int toInt()`, `long toLong()`, `double toDouble()`, `float toFloat()` — throw `Exception` on invalid input
 - `static String fromInt(int n)`, `fromLong(long n)`, `fromDouble(double d)`, `fromFloat(float f)`, `fromBoolean(boolean b)`, `fromByte(byte b)`, `fromChar(char c)`
+
+### `StringBuilder` (`std/StringBuilder.moka`)
+- `StringBuilder()`, `StringBuilder(int initialCapacity)`, `StringBuilder(String initial)`
+- `StringBuilder append(String | int | long | double | float | boolean | char)` — mutates in-place with amortized O(1) growth and returns `this`
+- `int length()`, `boolean isEmpty()`, `void clear()`, `char charAt(int i)`, `String toString()`
 
 ### `Console` (`std/Console.moka`)
 - `static void print(...)` / `static void println(...)` — overloaded for `String`, `int`, `long`, `float`, `double`, `char`, `byte`, `boolean` (plus `println()` with no arguments)
